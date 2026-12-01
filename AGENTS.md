@@ -111,7 +111,7 @@ SMTP nastavitve pridejo iz environment spremenljivk systemd servisa.
 
 Diploma je landscape A4 PDF.
 Uporablja:
-- uradni logo: `assets/images/logo.png`
+- uradni logo: `assets/images/Logo.png`
 - končni RAVI: `assets/ravi/ravi-9.webp`
 - ReportLab + Pillow
 
