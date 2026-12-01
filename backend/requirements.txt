@@ -1,2 +1,4 @@
 fastapi==0.115.12
 uvicorn[standard]==0.34.2
+reportlab>=4.0,<5
+Pillow>=10.0,<13
