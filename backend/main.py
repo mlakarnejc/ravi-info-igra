@@ -142,7 +142,7 @@ def build_certificate_pdf(nickname: str, total_ms: int, played_date: str) -> byt
     robot_body = HexColor("#1C3144")
 
     project_root = Path(__file__).resolve().parent.parent
-    school_logo_path = project_root / "assets" / "images" / "logo.png"
+    school_logo_path = project_root / "assets" / "images" / "Logo.png"
     ravi_image_path = project_root / "assets" / "ravi" / "ravi-9.webp"
 
     pdf.setFillColor(navy)
