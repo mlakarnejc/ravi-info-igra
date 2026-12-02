@@ -104,6 +104,30 @@ const storyRooms = [
 
 let storyRoomIndex = 0;
 
+// Delayed gameplay work belongs to the current screen and attempt.
+let gameplayGeneration = 0;
+const gameplayTimeouts = new Set();
+
+function cancelGameplayWork() {
+  gameplayGeneration += 1;
+  gameplayTimeouts.forEach((timeout) => clearTimeout(timeout));
+  gameplayTimeouts.clear();
+}
+
+function scheduleGameplayWork(callback, delay) {
+  const timeout = setTimeout(() => {
+    gameplayTimeouts.delete(timeout);
+    callback();
+  }, delay);
+  gameplayTimeouts.add(timeout);
+}
+
+function cancelRoomWork(taskNumber) {
+  if (document.getElementById(`screenTask${taskNumber}`)?.classList.contains('active')) {
+    cancelGameplayWork();
+  }
+}
+
 function renderStoryRoom(index = storyRoomIndex) {
   storyRoomIndex = Math.max(0, Math.min(storyRooms.length - 1, index));
   const room = storyRooms[storyRoomIndex];
@@ -131,6 +155,7 @@ function renderStoryRoom(index = storyRoomIndex) {
 }
 
 function showStoryRoom(index) {
+  if (document.getElementById('screenStory')?.classList.contains('active')) cancelGameplayWork();
   pauseActiveRoomTimer();
   renderStoryRoom(index);
   setRaviStageImage(
@@ -142,6 +167,7 @@ function showStoryRoom(index) {
 }
 
 function enterStoryRoom() {
+  if (document.getElementById('storyDoor').classList.contains('door-open')) return;
   syncTaskRaviForModule(storyRoomIndex);
   const door = document.getElementById('storyDoor');
   const doorStatus = document.getElementById('airlockDoor');
@@ -150,7 +176,7 @@ function enterStoryRoom() {
   if (moduleStatus) moduleStatus.textContent = 'ACCESSING';
   door.classList.add('door-open');
 
-  setTimeout(() => {
+  scheduleGameplayWork(() => {
     if (doorStatus) doorStatus.textContent = 'OPEN';
     if (moduleStatus) moduleStatus.textContent = 'ENTER';
 
@@ -316,7 +342,7 @@ function completeTaskFlow(moduleIndex, feedbackId, message, delay = 1600) {
 
   updateProgress();
 
-  setTimeout(() => {
+  scheduleGameplayWork(() => {
     showRecoveryAfterModule(moduleIndex);
   }, delay);
 }
@@ -363,11 +389,7 @@ function showRecoveryAfterModule(moduleIndex) {
     continueStoryBtn.textContent = moduleIndex === 7 ? 'DOKONČAJ OBNOVO' : 'NADALJUJ Z OBNOVO';
   }
 
-  const recoveryScreen = document.getElementById('screenRecovery');
-  document.querySelectorAll('.screen').forEach((screen) => {
-    screen.classList.toggle('active', screen === recoveryScreen);
-  });
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  showScreen('screenRecovery');
 }
 
 let finalResetTimer = null;
@@ -392,14 +414,19 @@ function startFinalSequence() {
     bootBar.style.transform = 'none';
     bootBar.style.setProperty('--boot-progress', '0%');
   }
+  const generation = gameplayGeneration;
   const bootTicker = setInterval(() => {
+    if (generation !== gameplayGeneration) {
+      clearInterval(bootTicker);
+      return;
+    }
     bootValue = Math.min(100, bootValue + 4);
     if (bootPercent) bootPercent.textContent = `${bootValue}%`;
     if (bootBar) bootBar.style.setProperty('--boot-progress', `${bootValue}%`);
     if (bootValue >= 100) clearInterval(bootTicker);
   }, 100);
 
-  setTimeout(() => {
+  scheduleGameplayWork(() => {
     transition?.classList.add('finished');
     finalScreen?.classList.add('final-sequence-revealed');
   }, 2600);
@@ -408,6 +435,7 @@ function startFinalSequence() {
 }
 
 function resetWholeMission() {
+  cancelGameplayWork();
   resetMissionTimers();
   const nicknameInput = document.getElementById('leaderboardNickname');
   if (nicknameInput) nicknameInput.value = '';
@@ -865,6 +893,18 @@ function syncRaviStageImages() {
 }
 
 function showScreen(id) {
+  const previous = document.querySelector('.screen.active')?.id;
+  if (previous !== id) {
+    cancelGameplayWork();
+    if (previous === 'screenTask1') stopCatchGame();
+    if (previous === 'screenTask3') {
+      document.querySelector('#screenTask3 .html-preview-shell')?.classList.remove('magic-build');
+    }
+    if (previous === 'screenTask7') stopRunnerGame();
+    if (previous === 'screenTask8') {
+      document.querySelector('.ml-lab-shell')?.classList.remove('ml-complete');
+    }
+  }
   screens.forEach((screen) => screen.classList.toggle('active', screen.id === id));
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
@@ -997,7 +1037,7 @@ function openModule(index) {
     if (modules[1].status !== 'complete') resetProgramGame();
     showScreen('screenTask2');
     showTaskStartOverlay(2);
-    setTimeout(() => document.getElementById('programBoard').focus(), 50);
+    scheduleGameplayWork(() => document.getElementById('programBoard').focus(), 50);
     return;
   }
 
@@ -1009,8 +1049,8 @@ function openModule(index) {
   }
 
   if (index === 3) {
-    if (modules[3].status !== 'complete') resetTask4();
     showScreen('screenTask4');
+    if (modules[3].status !== 'complete') resetTask4();
     showTaskStartOverlay(4);
     return;
   }
@@ -1031,6 +1071,7 @@ function openModule(index) {
 
   if (index === 6) {
     showScreen('screenTask7');
+    renderRunnerPosition();
     showTaskStartOverlay(7);
     return;
   }
@@ -1110,7 +1151,7 @@ function checkTask1() {
 
     updateProgress();
     renderModules();
-    setTimeout(() => showRecoveryAfterModule(0), 1600);
+    scheduleGameplayWork(() => showRecoveryAfterModule(0), 1600);
     return;
   }
 
@@ -1120,7 +1161,7 @@ function checkTask1() {
   feedback.className = 'feedback error';
   selected.clear();
 
-  setTimeout(() => {
+  scheduleGameplayWork(() => {
     document.querySelectorAll('.component-btn').forEach((button) => {
       button.classList.remove('selected', 'correct', 'wrong');
     });
@@ -1172,8 +1213,9 @@ function setTechHudValue(type, label, value) {
 }
 
 function resetCatchGame() {
+  cancelRoomWork(1);
   stopCatchGame();
-  catchObjects.forEach((obj) => obj.el.remove());
+  document.querySelectorAll('#catchGame .falling-item').forEach((item) => item.remove());
   catchObjects = [];
   catchScoreValue = 0;
   catchMistakeValue = 0;
@@ -1187,6 +1229,7 @@ function resetCatchGame() {
   if (!game || !player || !overlay) return;
 
   game.classList.remove('win', 'hit');
+  game.querySelector('.catch-victory')?.classList.remove('show');
   player.style.left = '50%';
   overlay.classList.remove('hidden');
   document.getElementById('catchScore').textContent = `0 / ${catchTargetScore}`;
@@ -1328,7 +1371,7 @@ function catchGameLoop(now) {
         document.getElementById('raviTaskText').textContent = '»Ne, tega res ne potrebujem za zagon.«';
       }
 
-      setTimeout(() => obj.el.remove(), 280);
+      scheduleGameplayWork(() => obj.el.remove(), 280);
     }
 
     if (obj.y > gameRect.height + 80) {
@@ -1444,6 +1487,7 @@ function renderProgramSequence(activeIndex = -1) {
 }
 
 function resetProgramGame() {
+  cancelRoomWork(2);
   programRunning = false;
   programAttempts = 0;
   task2Attempts = 0;
@@ -1558,6 +1602,7 @@ async function runProgramGame() {
     return;
   }
 
+  const generation = gameplayGeneration;
   programRunning = true;
   setTechHudValue('code', 'STATUS', 'EXECUTING');
   setTechHudValue('code', 'EXECUTION', 'RUNNING');
@@ -1575,12 +1620,14 @@ async function runProgramGame() {
       const robotEl = document.getElementById('programRobot');
       if (robotEl) robotEl.classList.add('bump');
       await sleepProgram(320);
+      if (generation !== gameplayGeneration) return;
       break;
     }
 
     programRobot = result.robot;
     renderProgramBoard();
     await sleepProgram(360);
+    if (generation !== gameplayGeneration) return;
   }
 
   renderProgramSequence();
@@ -1721,7 +1768,7 @@ function checkTask2() {
 
     updateProgress();
     renderModules();
-    setTimeout(() => showRecoveryAfterModule(2), 1700);
+    scheduleGameplayWork(() => showRecoveryAfterModule(2), 1700);
     return;
   }
 
@@ -1787,7 +1834,7 @@ function checkTask3() {
 
     updateProgress();
     renderModules();
-    setTimeout(() => showRecoveryAfterModule(2), 1700);
+    scheduleGameplayWork(() => showRecoveryAfterModule(2), 1700);
     return;
   }
 
@@ -1827,6 +1874,7 @@ const htmlTargetCount = 6;
 let htmlRepairAttempts = 0;
 
 function resetHtmlRepairGame() {
+  cancelRoomWork(3);
   htmlDraggedTag = null;
   htmlSelectedTag = null;
   htmlFixedCount = 0;
@@ -1847,7 +1895,7 @@ function resetHtmlRepairGame() {
   const live = document.getElementById('htmlLivePage');
   const finalPreview = document.getElementById('htmlFinalPreview');
   const toolbox = document.getElementById('htmlToolbox');
-  const finishBtn = null;
+  document.querySelector('#screenTask3 .repair-image-placeholder .repair-ravi-photo')?.remove();
   if (live) live.classList.remove('hidden');
   if (finalPreview) {
     finalPreview.classList.add('hidden');
@@ -1856,7 +1904,6 @@ function resetHtmlRepairGame() {
   const shell = document.querySelector('#screenTask3 .html-preview-shell');
   if (shell) shell.classList.remove('magic-build');
   if (toolbox) toolbox.classList.remove('hidden');
-  if (finishBtn) finishBtn.classList.add('hidden');
 
   const feedback3 = document.getElementById('task3Feedback');
   if (feedback3) {
@@ -1905,13 +1952,13 @@ function tryHtmlRepair(tag, zone) {
     if (tag === 'img') {
       const imageBox = zone.querySelector('.repair-image-placeholder');
       if (imageBox) {
-        imageBox.innerHTML = `
+        imageBox.insertAdjacentHTML('beforeend', `
           <img
             class="repair-ravi-photo"
             alt="RAVI robot"
             src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 420 300'%3E%3Cdefs%3E%3ClinearGradient id='bg' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23101927'/%3E%3Cstop offset='1' stop-color='%2322334a'/%3E%3C/linearGradient%3E%3ClinearGradient id='metal' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23d9e1ea'/%3E%3Cstop offset='1' stop-color='%238692a3'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='420' height='300' rx='30' fill='url(%23bg)'/%3E%3Ccircle cx='210' cy='150' r='110' fill='%232a3b54' opacity='.65'/%3E%3Cline x1='210' y1='55' x2='210' y2='28' stroke='%236a7890' stroke-width='9' stroke-linecap='round'/%3E%3Ccircle cx='210' cy='20' r='11' fill='%23ef3340'/%3E%3Crect x='118' y='58' width='184' height='110' rx='38' fill='url(%23metal)' stroke='%2353637b' stroke-width='10'/%3E%3Ccircle cx='168' cy='108' r='14' fill='%23ef3340'/%3E%3Ccircle cx='252' cy='108' r='14' fill='%23ef3340'/%3E%3Cpath d='M165 139 Q210 166 255 139' fill='none' stroke='%23313b4b' stroke-width='8' stroke-linecap='round'/%3E%3Crect x='138' y='180' width='144' height='92' rx='30' fill='%23213045' stroke='%2353637b' stroke-width='10'/%3E%3Ccircle cx='210' cy='226' r='31' fill='%23ef3340'/%3E%3Ctext x='210' y='237' text-anchor='middle' font-family='Arial' font-weight='700' font-size='34' fill='white'%3ER%3C/text%3E%3Cpath d='M128 206 L90 226' stroke='%2353637b' stroke-width='14' stroke-linecap='round'/%3E%3Cpath d='M292 206 L330 226' stroke='%2353637b' stroke-width='14' stroke-linecap='round'/%3E%3C/svg%3E"
           >
-        `;
+        `);
       }
     }
 
@@ -1947,7 +1994,7 @@ function tryHtmlRepair(tag, zone) {
     ravi3.textContent = '»Ta oznaka tukaj ne opravlja prave naloge.«';
   }
 
-  setTimeout(() => zone.classList.remove('wrong'), 350);
+  scheduleGameplayWork(() => zone.classList.remove('wrong'), 350);
 }
 
 function finishHtmlRepairGame() {
@@ -1961,7 +2008,7 @@ function finishHtmlRepairGame() {
   if (finishBtn) finishBtn.classList.add('hidden');
   if (shell) shell.classList.add('magic-build');
 
-  setTimeout(() => {
+  scheduleGameplayWork(() => {
     if (live) live.classList.add('hidden');
     if (finalPreview) {
       finalPreview.classList.remove('hidden');
@@ -1971,7 +2018,7 @@ function finishHtmlRepairGame() {
     }
   }, 1250);
 
-  setTimeout(() => {
+  scheduleGameplayWork(() => {
     if (shell) shell.classList.remove('magic-build');
   }, 2400);
 
@@ -2151,7 +2198,7 @@ function renderDataRows() {
     wrap.classList.remove('querying');
     void wrap.offsetWidth;
     wrap.classList.add('querying');
-    setTimeout(() => wrap.classList.remove('querying'), 380);
+    scheduleGameplayWork(() => wrap.classList.remove('querying'), 380);
   }
 
   const feedback4 = document.getElementById('task4Feedback');
@@ -2172,6 +2219,7 @@ function renderDataRows() {
 }
 
 function resetTask4() {
+  cancelRoomWork(4);
   if (modules[3].status === 'complete') return;
 
   task4Attempts = 0;
@@ -2343,6 +2391,7 @@ let topologyWrongAttempts = 0;
 let topologyMoving = false;
 
 function resetNetworkGame() {
+  cancelRoomWork(5);
   if (modules[4].status === 'complete') return;
 
   topologyCurrent = 'pc';
@@ -2397,17 +2446,17 @@ function moveTopologyPacket(targetId, returnBack = false) {
   packet.style.setProperty('--y', topologyNodes[targetId].y + '%');
 
   if (returnBack) {
-    setTimeout(() => {
+    scheduleGameplayWork(() => {
       packet.style.setProperty('--x', topologyNodes[topologyCurrent].x + '%');
       packet.style.setProperty('--y', topologyNodes[topologyCurrent].y + '%');
     }, 620);
 
-    setTimeout(() => {
+    scheduleGameplayWork(() => {
       packet.classList.remove('moving');
       topologyMoving = false;
     }, 1200);
   } else {
-    setTimeout(() => {
+    scheduleGameplayWork(() => {
       packet.classList.remove('moving');
     }, 580);
   }
@@ -2432,7 +2481,7 @@ function chooseTopologyNode(targetId) {
       targetButton.classList.remove('wrong-hop');
       void targetButton.offsetWidth;
       targetButton.classList.add('wrong-hop');
-      setTimeout(() => targetButton.classList.remove('wrong-hop'), 420);
+      scheduleGameplayWork(() => targetButton.classList.remove('wrong-hop'), 420);
     }
 
     applyTopologyHint();
@@ -2449,7 +2498,7 @@ function chooseTopologyNode(targetId) {
 
     if (targetButton) {
       targetButton.classList.add('wrong-hop');
-      setTimeout(() => targetButton.classList.remove('wrong-hop'), 500);
+      scheduleGameplayWork(() => targetButton.classList.remove('wrong-hop'), 500);
     }
 
     if (topologyWrongAttempts === 1) {
@@ -2460,7 +2509,7 @@ function chooseTopologyNode(targetId) {
     return;
   }
 
-  setTimeout(() => {
+  scheduleGameplayWork(() => {
     document.querySelectorAll('.topology-node').forEach((node) => {
       node.classList.remove('current', 'hint-next');
     });
@@ -2471,7 +2520,7 @@ function chooseTopologyNode(targetId) {
 
     if (targetButton) {
       targetButton.classList.add('current', 'correct-hop');
-      setTimeout(() => targetButton.classList.remove('correct-hop'), 700);
+      scheduleGameplayWork(() => targetButton.classList.remove('correct-hop'), 700);
     }
 
     renderDiscoveredRoute();
@@ -2641,6 +2690,7 @@ function renderSecurityMessage() {
 }
 
 function resetTask6() {
+  cancelRoomWork(6);
   if (modules[5].status === 'complete') return;
 
   securityIndex = 0;
@@ -2655,7 +2705,7 @@ function resetTask6() {
   ravi6.textContent = '»Varnostni skener je poln sporočil. Odloči, katera so varna in katera sumljiva.«';
 
   renderSecurityMessage();
-  setTimeout(() => document.getElementById('securityScanner')?.focus(), 30);
+  scheduleGameplayWork(() => document.getElementById('securityScanner')?.focus(), 30);
 }
 
 function classifySecurityMessage(choice) {
@@ -2680,11 +2730,11 @@ function classifySecurityMessage(choice) {
     reason.className = 'security-reason result-correct';
     ravi6.textContent = '»Varnostni skener je poln sporočil. Odloči, katera so varna in katera sumljiva.«';
 
-    setTimeout(() => {
+    scheduleGameplayWork(() => {
       card.classList.add(choice === 'safe' ? 'vault-right' : 'vault-left');
     }, 650);
 
-    setTimeout(() => {
+    scheduleGameplayWork(() => {
       securityIndex += 1;
 
       if (securityIndex >= activeSecurityMessages.length) {
@@ -2708,7 +2758,7 @@ function classifySecurityMessage(choice) {
   reason.className = 'security-reason result-wrong';
   card.classList.add('wrong-answer');
 
-  setTimeout(() => {
+  scheduleGameplayWork(() => {
     card.classList.remove('swipe-left','swipe-right','wrong-answer');
     securityLocked = false;
   }, 2800);
@@ -2807,14 +2857,26 @@ function renderRunnerPosition() {
   world.style.transform = `translateX(${-cameraX}px)`;
 }
 
-function resetRunnerGame() {
+function stopRunnerGame() {
+  document.getElementById('runnerPlayer')?.classList.remove('hit');
+  runnerState.running = false;
   if (runnerState.raf) cancelAnimationFrame(runnerState.raf);
+  runnerState.raf = null;
+  if (runnerState.finishing) {
+    runnerState.finishing = false;
+    document.getElementById('runnerGoal')?.classList.remove('entering');
+    document.getElementById('runnerPlayer')?.classList.remove('entering-terminal', 'inside-terminal');
+  }
+}
+
+function resetRunnerGame() {
+  cancelRoomWork(7);
+  stopRunnerGame();
 
   runnerState.x = 80;
   runnerState.y = runnerGroundY;
   runnerState.vx = 0;
   runnerState.vy = 0;
-  runnerState.running = false;
   runnerState.left = false;
   runnerState.right = false;
   runnerState.onGround = true;
@@ -2822,13 +2884,12 @@ function resetRunnerGame() {
   runnerState.hits = 0;
   runnerState.checkpoint = 80;
   runnerState.lastTime = 0;
-  runnerState.raf = null;
   runnerState.invulnerableUntil = 0;
-  runnerState.finishing = false;
   runnerState.firewallOpen = false;
 
   document.querySelectorAll('.runner-code').forEach((el) => el.classList.remove('collected'));
-  document.getElementById('runnerGoal')?.classList.remove('unlocked');
+  document.getElementById('runnerGoal')?.classList.remove('unlocked', 'entering');
+  document.getElementById('runnerPlayer')?.classList.remove('entering-terminal', 'inside-terminal');
   document.querySelector('.runner-final-wall')?.classList.remove('open', 'completed-open');
   document.getElementById('runnerOverlay')?.classList.add('hidden');
 
@@ -2842,7 +2903,7 @@ function resetRunnerGame() {
   if (ravi7) ravi7.textContent = '»Zberi vse koščke kode in me pripelji do terminala.«';
 
   updateRunnerHud();
-  requestAnimationFrame(renderRunnerPosition);
+  renderRunnerPosition();
 }
 
 function startRunnerGame() {
@@ -2894,7 +2955,7 @@ function runnerHit(respawnX = null) {
 
   const player = document.getElementById('runnerPlayer');
   player?.classList.add('hit');
-  setTimeout(() => player?.classList.remove('hit'), 500);
+  scheduleGameplayWork(() => player?.classList.remove('hit'), 500);
 
   document.getElementById('task7Feedback').textContent = 'BUG! RAVI se je vrnil na zadnjo varno točko.';
   document.getElementById('raviTask7Text').textContent = '»Ups. Ta pot se ni končala najbolje.«';
@@ -3082,11 +3143,11 @@ function startRunnerExitSequence() {
   goal?.classList.add('entering');
   player?.classList.add('entering-terminal');
 
-  setTimeout(() => {
+  scheduleGameplayWork(() => {
     player?.classList.add('inside-terminal');
   }, 520);
 
-  setTimeout(() => {
+  scheduleGameplayWork(() => {
     finishRunnerGame();
   }, 1250);
 }
@@ -3206,7 +3267,7 @@ function placeMLItem(itemId, targetClass) {
   analysisText.textContent = `${item.icon}  ${item.label.toUpperCase()} // ANALIZA`;
   setRaviMessage('raviTask8Text', '»Najprej potrebujem primere. Razvrsti jih pravilno, potem se bom iz njih učil.«', 'instruction');
 
-  setTimeout(() => {
+  scheduleGameplayWork(() => {
     const correct = item.type === targetClass;
 
     if (!correct) {
@@ -3219,7 +3280,7 @@ function placeMLItem(itemId, targetClass) {
         'error'
       );
 
-      setTimeout(() => {
+      scheduleGameplayWork(() => {
         analysis.classList.add('hidden');
         analysis.classList.remove('wrong');
         card.classList.remove('wrong');
@@ -3251,7 +3312,7 @@ function placeMLItem(itemId, targetClass) {
       'success'
     );
 
-    setTimeout(() => {
+    scheduleGameplayWork(() => {
       analysis.classList.add('hidden');
       analysis.classList.remove('correct');
 
@@ -3304,14 +3365,14 @@ function startMLTraining() {
   ];
 
   frames.forEach((frame,index) => {
-    setTimeout(() => {
+    scheduleGameplayWork(() => {
       bar.style.width = `${frame.p}%`;
       percent.textContent = `${frame.p} %`;
       step.textContent = frame.text;
     }, 450 + index * 620);
   });
 
-  setTimeout(() => {
+  scheduleGameplayWork(() => {
     document.getElementById('mlModelStatus').textContent = 'ONLINE';
     document.getElementById('mlAccuracyStatus').textContent = '84 %';
     document.getElementById('raviTask8Text').textContent = '»Model je pripravljen. Zdaj bom poskusil sam.«';
@@ -3319,7 +3380,7 @@ function startMLTraining() {
     setMLPhase('mlTestPhase');
     setRaviMessage('raviTask8Text', '»Model je pripravljen. Zdaj bom poskusil sam.«', 'instruction');
     mlBusy = false;
-    setTimeout(runMLBadPrediction, 420);
+    scheduleGameplayWork(runMLBadPrediction, 420);
   }, 3900);
 }
 
@@ -3342,7 +3403,7 @@ function runMLBadPrediction() {
   document.getElementById('mlPredictionText').textContent = 'ANALIZA ...';
   document.getElementById('mlPredictionConfidence').textContent = '--';
 
-  setTimeout(() => {
+  scheduleGameplayWork(() => {
     scene.classList.remove('scanning');
     scene.classList.add('prediction-wrong');
     document.getElementById('mlPredictionText').textContent = 'PES';
@@ -3446,9 +3507,9 @@ function startMLRetrainingScan() {
 
     index += 1;
     if (index < samples.length) {
-      setTimeout(showSample, 760);
+      scheduleGameplayWork(showSample, 760);
     } else {
-      setTimeout(startMLRetraining, 1050);
+      scheduleGameplayWork(startMLRetraining, 1050);
     }
   }
 
@@ -3473,14 +3534,14 @@ function startMLRetraining() {
   ];
 
   frames.forEach((frame,index) => {
-    setTimeout(() => {
+    scheduleGameplayWork(() => {
       document.getElementById('mlTrainingBar').style.width = `${frame.p}%`;
       document.getElementById('mlTrainingPercent').textContent = `${frame.p} %`;
       document.getElementById('mlTrainingStep').textContent = frame.text;
     }, 350 + index * 620);
   });
 
-  setTimeout(() => {
+  scheduleGameplayWork(() => {
     document.getElementById('mlModelStatus').textContent = 'IMPROVED';
     document.getElementById('mlAccuracyStatus').textContent = '97 %';
     document.getElementById('raviTask8Text').textContent = '»Tokrat sem pravilno prepoznal primer. Boljši podatki so pomagali.«';
@@ -3511,7 +3572,7 @@ function runMLFinalRetest() {
   text.textContent = 'RAVI ponovno preverja isti primer.';
   confidence.textContent = '--';
 
-  setTimeout(() => {
+  scheduleGameplayWork(() => {
     scene.classList.remove('scanning');
     title.textContent = 'MAČKA ✓';
         text.textContent = 'Tokrat je RAVI pravilno prepoznal črno mačko. Boljši podatki so izboljšali model.';
@@ -3519,7 +3580,7 @@ function runMLFinalRetest() {
     finalPhase?.classList.add('reveal-insight');
     setRaviMessage('raviTask8Text', '»Tokrat sem pravilno prepoznal primer. Boljši podatki so pomagali.«', 'success');
 
-    setTimeout(finishMLModule, 3200);
+    scheduleGameplayWork(finishMLModule, 3200);
   }, 1300);
 }
 
@@ -3537,12 +3598,14 @@ function finishMLModule() {
   document.getElementById('hubMessage').textContent = 'Vseh 8 modulov je aktivnih. Sistem je pripravljen.';
     completeTaskFlow(7, null, '', 1800);
 
-  setTimeout(() => {
+  scheduleGameplayWork(() => {
     shell?.classList.remove('ml-complete');
   }, 1800);
 }
 
 function resetTask8() {
+  cancelRoomWork(8);
+  document.querySelector('.ml-lab-shell')?.classList.remove('ml-complete');
   if (modules[7].status === 'complete') return;
 
   mlPlaced = new Map();
@@ -3559,6 +3622,11 @@ function resetTask8() {
   document.getElementById('mlDogCount').textContent = '0 primerov';
   document.getElementById('mlTrainingBar').style.width = '0%';
   document.getElementById('mlTrainingPercent').textContent = '0 %';
+  document.getElementById('mlTrainingStep').textContent = 'Priprava podatkov ...';
+  const analysis = document.getElementById('mlSampleAnalysis');
+  analysis.classList.add('hidden');
+  analysis.classList.remove('correct', 'wrong');
+  document.querySelector('.ml-final-scan')?.classList.remove('scanning');
 
   const feedback = document.getElementById('mlPackageFeedback');
   feedback.className = 'ml-package-feedback hidden';
@@ -3725,6 +3793,10 @@ function initTestRoomJump() {
 
 initTestRoomJump();
 document.getElementById('startCatchGame').addEventListener('click', () => {
+  if (modules[0].status === 'complete') {
+    showRecoveryAfterModule(0);
+    return;
+  }
   document.getElementById('catchStartOverlay')?.classList.add('hidden');
   document.getElementById('screenTask1')?.classList.add('game-started');
   startRoomTimer(0);
@@ -3761,11 +3833,7 @@ document.getElementById('backHub6').addEventListener('click', () => showStoryRoo
 document.addEventListener('keydown', handleSecurityKey);
 document.getElementById('startRunner').addEventListener('click', startRunnerGame);
 document.getElementById('resetTask7').addEventListener('click', () => { resetRunnerGame(); showTaskStartOverlay(7); });
-document.getElementById('backHub7').addEventListener('click', () => {
-  runnerState.running = false;
-  if (runnerState.raf) cancelAnimationFrame(runnerState.raf);
-  showStoryRoom(6);
-});
+document.getElementById('backHub7').addEventListener('click', () => showStoryRoom(6));
 document.addEventListener('keydown', handleRunnerKeyDown);
 document.addEventListener('keyup', handleRunnerKeyUp);
 document.querySelectorAll('.ml-data-package').forEach((button) => {
@@ -3807,6 +3875,10 @@ function showTaskStartOverlay(taskNumber) {
 }
 
 function dismissTaskStartOverlay(taskNumber) {
+  if (modules[taskNumber - 1].status === 'complete') {
+    showRecoveryAfterModule(taskNumber - 1);
+    return;
+  }
   const overlay = document.getElementById(`task${taskNumber}StartOverlay`);
   if (overlay) overlay.classList.add('hidden');
   document.getElementById(`screenTask${taskNumber}`)?.classList.add('game-started');
