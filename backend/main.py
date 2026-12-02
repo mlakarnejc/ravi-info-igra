@@ -1,18 +1,24 @@
 from __future__ import annotations
 
+import hashlib
+import logging
 import os
 import re
-import sqlite3
+import secrets
 import smtplib
+import sqlite3
+import time
 import unicodedata
 from datetime import datetime
+from email.errors import HeaderParseError
+from email.headerregistry import Address
 from email.message import EmailMessage
 from email.utils import formataddr
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from fastapi import FastAPI, HTTPException, Query
-from pydantic import BaseModel, Field, field_validator
+from fastapi import FastAPI, HTTPException, Query, Request, Response
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 APP_TZ = ZoneInfo("Europe/Ljubljana")
 DB_PATH = Path(os.getenv("LEADERBOARD_DB", "/opt/inforavi/data/leaderboard.db"))
@@ -27,6 +33,20 @@ SMTP_FROM = os.getenv("RAVI_SMTP_FROM", SMTP_USER).strip()
 SMTP_FROM_NAME = os.getenv("RAVI_SMTP_FROM_NAME", "Srednja šola Ravne").strip()
 SMTP_USE_TLS = os.getenv("RAVI_SMTP_USE_TLS", "1").strip() != "0"
 
+
+def positive_setting(name: str, default: int) -> int:
+    value = int(os.getenv(name, str(default)))
+    if value < 1:
+        raise ValueError(f"{name} must be a positive integer")
+    return value
+
+
+CERTIFICATE_TOKEN_TTL = positive_setting("RAVI_CERTIFICATE_TOKEN_TTL_SECONDS", 900)
+CERTIFICATE_RATE_WINDOW = positive_setting("RAVI_CERTIFICATE_RATE_WINDOW_SECONDS", 600)
+CERTIFICATE_IP_LIMIT = positive_setting("RAVI_CERTIFICATE_IP_LIMIT", 5)
+CERTIFICATE_GLOBAL_LIMIT = positive_setting("RAVI_CERTIFICATE_GLOBAL_LIMIT", 30)
+logger = logging.getLogger(__name__)
+
 app = FastAPI(title="RAVI INFO MISIJA Leaderboard", docs_url=None, redoc_url=None)
 
 
@@ -34,6 +54,7 @@ class ScoreIn(BaseModel):
     nickname: str = Field(min_length=1, max_length=12)
     room_times_ms: list[int] = Field(min_length=8, max_length=8)
     total_ms: int
+    test_mode: bool = False
 
     @field_validator("nickname")
     @classmethod
@@ -53,9 +74,10 @@ class ScoreIn(BaseModel):
         return value
 
 
+class CertificateIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
 
-
-class CertificateIn(ScoreIn):
+    certificate_token: str = Field(pattern=r"^[A-Za-z0-9_-]{43}$")
     email: str = Field(min_length=3, max_length=120)
 
     @field_validator("email")
@@ -64,6 +86,10 @@ class CertificateIn(ScoreIn):
         value = value.strip()
         if not EMAIL_RE.fullmatch(value):
             raise ValueError("E-poštni naslov ni veljaven.")
+        try:
+            Address(addr_spec=value)
+        except (ValueError, HeaderParseError) as exc:
+            raise ValueError("E-poštni naslov ni veljaven.") from exc
         return value
 
 
@@ -334,7 +360,7 @@ def send_certificate_email(email: str, nickname: str, total_ms: int, played_date
     msg = EmailMessage()
     msg["Subject"] = "Tvoja diploma – RAVI INFO MISIJA"
     msg["From"] = formataddr((SMTP_FROM_NAME, SMTP_FROM))
-    msg["To"] = email
+    msg["To"] = Address(addr_spec=email)
     msg.set_content(
         f"""Pozdravljen/a {nickname},
 
@@ -362,7 +388,7 @@ Informativni dan
             smtp.ehlo()
         if SMTP_USER:
             smtp.login(SMTP_USER, SMTP_PASSWORD)
-        smtp.send_message(msg)
+        smtp.send_message(msg, to_addrs=[email])
 
 
 def connect() -> sqlite3.Connection:
@@ -396,6 +422,20 @@ def init_db() -> None:
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_scores_date_total ON scores (played_date, total_ms)"
         )
+
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS certificate_grants (
+                score_id INTEGER PRIMARY KEY,
+                token_digest TEXT NOT NULL UNIQUE,
+                expires_at INTEGER NOT NULL,
+                claimed_at INTEGER,
+                client_ip TEXT
+            )
+            """
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_certificate_expiry ON certificate_grants (expires_at)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_certificate_claims ON certificate_grants (claimed_at)")
 
 
 @app.on_event("startup")
@@ -463,7 +503,10 @@ def get_leaderboard(
 
 
 @app.post("/leaderboard")
-def post_leaderboard(score: ScoreIn) -> dict:
+def post_leaderboard(score: ScoreIn, response: Response) -> dict:
+    if score.test_mode:
+        raise HTTPException(status_code=400, detail="Testni rezultati se ne shranjujejo.")
+
     calculated = sum(score.room_times_ms)
     if abs(calculated - score.total_ms) > 25:
         raise HTTPException(status_code=400, detail="Skupni čas se ne ujema s časi sob.")
@@ -476,8 +519,10 @@ def post_leaderboard(score: ScoreIn) -> dict:
     now = datetime.now(APP_TZ)
     played_date = now.date().isoformat()
 
+    token = secrets.token_urlsafe(32)
+    now_seconds = int(now.timestamp())
     with connect() as conn:
-        conn.execute(
+        saved = conn.execute(
             """
             INSERT INTO scores (
                 nickname, total_ms,
@@ -494,6 +539,20 @@ def post_leaderboard(score: ScoreIn) -> dict:
                 now.isoformat(timespec="seconds"),
             ),
         )
+        conn.execute(
+            """
+            INSERT INTO certificate_grants (score_id, token_digest, expires_at)
+            VALUES (?, ?, ?)
+            """,
+            (saved.lastrowid, hashlib.sha256(token.encode()).hexdigest(), now_seconds + CERTIFICATE_TOKEN_TTL),
+        )
+        conn.execute(
+            """
+            DELETE FROM certificate_grants
+            WHERE expires_at <= ? AND (claimed_at IS NULL OR claimed_at <= ?)
+            """,
+            (now_seconds, now_seconds - CERTIFICATE_RATE_WINDOW),
+        )
         conn.commit()
 
         all_best = best_scores(conn, 1000, "today")
@@ -506,33 +565,63 @@ def post_leaderboard(score: ScoreIn) -> dict:
     for row in top:
         row["is_current"] = row["nickname"] == score.nickname
 
+    response.headers["Cache-Control"] = "no-store"
     return {
         "ok": True,
         "date": played_date,
+        "certificate_token": token,
         "rank": rank,
         "top": top,
     }
 
 
 @app.post("/leaderboard/certificate")
-def post_certificate(certificate: CertificateIn) -> dict:
-    calculated = sum(certificate.room_times_ms)
-    if abs(calculated - certificate.total_ms) > 25:
-        raise HTTPException(status_code=400, detail="Skupni čas se ne ujema s časi sob.")
-    if certificate.total_ms < 8_000 or certificate.total_ms > 2 * 60 * 60 * 1000:
-        raise HTTPException(status_code=400, detail="Čas misije ni veljaven.")
+def post_certificate(certificate: CertificateIn, request: Request) -> dict:
+    digest = hashlib.sha256(certificate.certificate_token.encode()).hexdigest()
+    # Use the ASGI peer address, including proxy handling configured by Uvicorn.
+    client_ip = request.client.host if request.client else "unknown"
 
-    played_date = datetime.now(APP_TZ).date().isoformat()
+    with connect() as conn:
+        # Serialize eligibility, quota checks and claims across requests and workers.
+        conn.execute("BEGIN IMMEDIATE")
+        now = int(time.time())
+        score = conn.execute(
+            """
+            SELECT s.nickname, s.total_ms, s.played_date, g.score_id, g.expires_at, g.claimed_at
+            FROM certificate_grants g JOIN scores s ON s.id = g.score_id
+            WHERE g.token_digest = ?
+            """,
+            (digest,),
+        ).fetchone()
+        if score is None or score["expires_at"] <= now:
+            raise HTTPException(status_code=403, detail="Rezultat ni upravičen do diplome.")
+        if score["claimed_at"] is not None:
+            raise HTTPException(status_code=409, detail="Zahteva za diplomo je bila že obdelana.")
 
-    try:
-        send_certificate_email(
-            certificate.email,
-            certificate.nickname,
-            certificate.total_ms,
-            played_date,
+        global_count, client_count = conn.execute(
+            """
+            SELECT COUNT(*), COUNT(CASE WHEN client_ip = ? THEN 1 END)
+            FROM certificate_grants WHERE claimed_at > ?
+            """,
+            (client_ip, now - CERTIFICATE_RATE_WINDOW),
+        ).fetchone()
+        if global_count >= CERTIFICATE_GLOBAL_LIMIT or client_count >= CERTIFICATE_IP_LIMIT:
+            raise HTTPException(
+                status_code=429,
+                detail="Preveč zahtev za diplomo. Poskusi pozneje.",
+                headers={"Retry-After": str(CERTIFICATE_RATE_WINDOW)},
+            )
+
+        conn.execute(
+            "UPDATE certificate_grants SET claimed_at = ?, client_ip = ? WHERE score_id = ?",
+            (now, client_ip, score["score_id"]),
         )
+
+    # Commit the claim before SMTP. A failed or ambiguous send still consumes it.
+    try:
+        send_certificate_email(certificate.email, score["nickname"], score["total_ms"], score["played_date"])
     except Exception as exc:
-        print(f"Certificate email failed: {exc}")
-        raise HTTPException(status_code=503, detail="Diplome trenutno ni bilo mogoče poslati.")
+        logger.warning("Certificate delivery failed (%s)", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Diplome trenutno ni bilo mogoče poslati.") from exc
 
     return {"ok": True, "sent": True}

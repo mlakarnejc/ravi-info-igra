@@ -193,3 +193,107 @@ test('an uninterrupted program still reaches recovery after the existing delay',
   await page.clock.runFor(1500);
   assert.equal(await activeScreen(), 'screenRecovery');
 });
+
+async function recordLeaderboardRequests() {
+  const requests = [];
+  await page.route('**/inforavi/api/leaderboard**', async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    requests.push([request.method(), path, request.postDataJSON()]);
+    await route.fulfill({ json: { ok: true, top: [], certificate_token: 'test-receipt' } });
+  });
+  return requests;
+}
+
+async function revealTestToolbar() {
+  const toolbar = page.locator('#testRoomJump');
+  assert.equal(await toolbar.isVisible(), false);
+  for (let i = 0; i < 4; i += 1) await page.mouse.click(10, 10);
+  assert.equal(await toolbar.isVisible(), false);
+  assert.equal(await page.evaluate(() => mission.test), false);
+  await page.mouse.click(10, 10);
+  assert.equal(await toolbar.isVisible(), true);
+}
+
+function setResultInputs() {
+  return page.evaluate(() => {
+    leaderboardNicknameInput.value = 'RAVI';
+    certificateEmailInput.value = 'player@example.test';
+    updateFinalNextState();
+  });
+}
+
+test('Result Preview and leaderboard preview only read the leaderboard', async () => {
+  const requests = await recordLeaderboardRequests();
+  await revealTestToolbar();
+  await click('testResultBtn');
+  await setResultInputs();
+  assert.equal(await page.locator('#certificateEmail').isDisabled(), true);
+  assert.match(await page.locator('#finalNextHint').textContent(), /TESTNA MISIJA/);
+  await page.evaluate(() => submitLeaderboardResult());
+  await click('newMissionBtn');
+  await revealTestToolbar();
+  await Promise.all([
+    page.waitForResponse('**/inforavi/api/leaderboard?scope=today'),
+    click('testLeaderboardBtn'),
+  ]);
+  assert.equal(await activeScreen(), 'screenLeaderboard');
+  assert.deepEqual(requests.map(([method]) => method), ['GET', 'GET']);
+  assert.equal(await page.evaluate(() => mission.test), true);
+});
+
+test('room jumps mark the mission and a full reset restores normal score and certificate requests', async () => {
+  const requests = await recordLeaderboardRequests();
+  await revealTestToolbar();
+  await page.locator('[data-test-room="7"]').click();
+  assert.equal(await page.evaluate(() => mission.test), true);
+
+  await page.evaluate(() => {
+    roomTiming.elapsed.fill(1500);
+    document.getElementById('finalResultsBtn').click();
+  });
+  await setResultInputs();
+  await page.evaluate(() => submitLeaderboardResult());
+  assert.deepEqual(requests.map(([method]) => method), ['GET']);
+  await click('newMissionBtn');
+  assert.equal(await activeScreen(), 'screenIntro');
+  assert.equal(await page.evaluate(() => mission.test), false);
+  assert.equal(await page.locator('#testRoomJump').isVisible(), false);
+
+  await page.evaluate(() => {
+    roomTiming.elapsed.fill(1500);
+    document.getElementById('finalResultsBtn').click();
+  });
+  await setResultInputs();
+  assert.equal(await page.locator('#certificateEmail').isEnabled(), true);
+  await page.evaluate(() => submitLeaderboardResult());
+  assert.deepEqual(requests.slice(1), [
+    ['POST', '/inforavi/api/leaderboard', { nickname: 'RAVI', room_times_ms: Array(8).fill(1500), total_ms: 12000 }],
+    ['POST', '/inforavi/api/leaderboard/certificate', { certificate_token: 'test-receipt', email: 'player@example.test' }],
+  ]);
+});
+
+test('using a shortcut during a normal save prevents the pending certificate request', async () => {
+  const requests = await recordLeaderboardRequests();
+  let release;
+  const pending = new Promise((resolve) => { release = resolve; });
+  let started;
+  const reachedScore = new Promise((resolve) => { started = resolve; });
+  await page.route('**/inforavi/api/leaderboard', async (route) => {
+    started();
+    await pending;
+    await route.fulfill({ json: { top: [], certificate_token: 'test-receipt' } });
+  });
+
+  await setResultInputs();
+  const submission = page.evaluate(() => submitLeaderboardResult());
+  await reachedScore;
+  try {
+    await click('testResultBtn');
+  } finally {
+    release();
+  }
+  await submission;
+  assert.equal(await activeScreen(), 'screenResult');
+  assert.deepEqual(requests, []);
+});

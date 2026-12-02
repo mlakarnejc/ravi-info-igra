@@ -1,4 +1,5 @@
 const TEST_MODE = true;
+let mission = { test: false, submitting: false };
 
 const modules = [
   { name: 'Strojna in programska oprema', status: 'ready' },
@@ -437,6 +438,8 @@ function startFinalSequence() {
 function resetWholeMission() {
   cancelGameplayWork();
   resetMissionTimers();
+  mission = { test: false, submitting: false };
+  resetTestToolbar?.();
   const nicknameInput = document.getElementById('leaderboardNickname');
   if (nicknameInput) nicknameInput.value = '';
   const certificateEmail = document.getElementById('certificateEmail');
@@ -521,11 +524,31 @@ function setCertificateStatus(message = '', state = '') {
 const finalNextBtn = document.getElementById('finalNextBtn');
 const finalNextHint = document.getElementById('finalNextHint');
 
+function markTestMission() {
+  mission.test = true;
+  updateFinalNextState();
+}
+
 function updateFinalNextState() {
+  if (leaderboardNicknameInput) leaderboardNicknameInput.disabled = mission.test;
+  if (certificateEmailInput) certificateEmailInput.disabled = mission.test;
+  if (mission.test) {
+    if (finalNextBtn) {
+      finalNextBtn.textContent = 'PREDOGLED LESTVICE';
+      finalNextBtn.disabled = false;
+    }
+    if (finalNextHint) finalNextHint.textContent = 'TESTNA MISIJA • Rezultat se ne shrani in diploma se ne pošlje.';
+    return;
+  }
+  if (mission.submitting) return;
+
   const nickname = leaderboardNicknameInput?.value.trim() || '';
   const ready = nickname.length > 0;
 
-  if (finalNextBtn) finalNextBtn.disabled = !ready;
+  if (finalNextBtn) {
+    finalNextBtn.textContent = 'NA LESTVICO';
+    finalNextBtn.disabled = !ready;
+  }
   if (finalNextHint) {
     finalNextHint.textContent = ready
       ? 'Vzdevek je vpisan. Klikni NAPREJ za uvrstitev na lestvico.'
@@ -625,6 +648,7 @@ async function loadLeaderboard(scope = leaderboardScope) {
 }
 
 function openResultPreview() {
+  markTestMission();
   const demoTimes = [52300, 68400, 41700, 59200, 73100, 48600, 81200, 63700];
 
   roomTiming.elapsed = [...demoTimes];
@@ -647,6 +671,9 @@ function openResultPreview() {
 
 
 async function openLeaderboardPreview() {
+  markTestMission();
+  pauseActiveRoomTimer();
+  setCertificateStatus();
   const list = document.getElementById('leaderboardList');
   if (list) list.innerHTML = '<div class="leaderboard-empty">NALAGAM LESTVICO ...</div>';
 
@@ -673,9 +700,15 @@ function escapeLeaderboardText(value) {
 }
 
 async function submitLeaderboardResult() {
+  if (mission.test) return openLeaderboardPreview();
+  if (mission.submitting) return;
+
   const payload = getLeaderboardPayload();
   if (!payload.nickname) return;
   const emailState = getCertificateEmailState();
+  const submittingMission = mission;
+  submittingMission.submitting = true;
+  const isCurrent = () => mission === submittingMission && !submittingMission.test;
 
   if (finalNextBtn) {
     finalNextBtn.disabled = true;
@@ -708,6 +741,7 @@ async function submitLeaderboardResult() {
     }
 
     const data = await response.json();
+    if (!isCurrent()) return;
 
     if (emailState.valid) {
       try {
@@ -715,10 +749,8 @@ async function submitLeaderboardResult() {
           method:'POST',
           headers:{ 'Content-Type':'application/json' },
           body:JSON.stringify({
-            nickname: payload.nickname,
-            email: emailState.email,
-            room_times_ms: payload.room_times_ms,
-            total_ms: payload.total_ms
+            certificate_token: data.certificate_token,
+            email: emailState.email
           })
         });
 
@@ -727,8 +759,10 @@ async function submitLeaderboardResult() {
           throw new Error(typeof detail?.detail === 'string' ? detail.detail : 'Pošiljanje diplome ni uspelo.');
         }
 
+        if (!isCurrent()) return;
         setCertificateStatus('DIPLOMA POSLANA ✓', 'success');
       } catch (certificateError) {
+        if (!isCurrent()) return;
         setCertificateStatus('REZULTAT SHRANJEN • DIPLOME NI BILO MOGOČE POSLATI', 'error');
         console.error('Certificate email error:', certificateError);
       }
@@ -746,6 +780,7 @@ async function submitLeaderboardResult() {
     renderLeaderboardRows(data.top || []);
     showScreen('screenLeaderboard');
   } catch (error) {
+    if (!isCurrent()) return;
     if (finalNextHint) {
       finalNextHint.textContent =
         error?.message || 'Lestvice trenutno ni mogoče doseči. Poskusi znova.';
@@ -754,7 +789,8 @@ async function submitLeaderboardResult() {
     console.error('Leaderboard submit error:', error);
     return;
   } finally {
-    if (finalNextBtn) finalNextBtn.textContent = 'NA LESTVICO';
+    submittingMission.submitting = false;
+    if (isCurrent() && finalNextBtn) finalNextBtn.textContent = 'NA LESTVICO';
   }
 }
 
@@ -1005,7 +1041,10 @@ function renderModules() {
       <span class="module-status">${statusText}</span>
     `;
 
-    button.addEventListener('click', () => openModule(index));
+    button.addEventListener('click', () => {
+      if (TEST_MODE) markTestMission();
+      openModule(index);
+    });
     moduleGrid.appendChild(button);
   });
 }
@@ -3747,36 +3786,34 @@ function initTestRoomJump() {
   let secretCornerClicks = 0;
   let secretCornerTimer = null;
 
+  function resetCornerClicks() {
+    secretCornerClicks = 0;
+    clearTimeout(secretCornerTimer);
+    secretCornerTimer = null;
+  }
+
   document.addEventListener('pointerdown', (event) => {
     const inSecretCorner = event.clientX <= 42 && event.clientY <= 42;
 
     if (!inSecretCorner) {
-      secretCornerClicks = 0;
-      if (secretCornerTimer) {
-        clearTimeout(secretCornerTimer);
-        secretCornerTimer = null;
-      }
+      resetCornerClicks();
       return;
     }
 
     secretCornerClicks += 1;
 
-    if (secretCornerTimer) clearTimeout(secretCornerTimer);
-    secretCornerTimer = setTimeout(() => {
-      secretCornerClicks = 0;
-      secretCornerTimer = null;
-    }, 2500);
+    clearTimeout(secretCornerTimer);
+    secretCornerTimer = setTimeout(resetCornerClicks, 2500);
 
     if (secretCornerClicks >= 5) {
       testRoomJump.hidden = !testRoomJump.hidden;
-      secretCornerClicks = 0;
-      clearTimeout(secretCornerTimer);
-      secretCornerTimer = null;
+      resetCornerClicks();
     }
   }, true);
 
   testRoomJump.querySelectorAll('[data-test-room]').forEach((button) => {
     button.addEventListener('click', () => {
+      markTestMission();
       const roomIndex = Number(button.dataset.testRoom);
 
       completed = Math.max(completed, roomIndex);
@@ -3789,9 +3826,14 @@ function initTestRoomJump() {
       showStoryRoom(roomIndex);
     });
   });
+
+  return () => {
+    resetCornerClicks();
+    testRoomJump.hidden = true;
+  };
 }
 
-initTestRoomJump();
+const resetTestToolbar = initTestRoomJump();
 document.getElementById('startCatchGame').addEventListener('click', () => {
   if (modules[0].status === 'complete') {
     showRecoveryAfterModule(0);

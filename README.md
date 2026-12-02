@@ -69,6 +69,35 @@ LEADERBOARD_DB=/tmp/ravi-info-leaderboard.db \
 
 SMTP nastavitve so produkcijske skrivnosti in niso del repozitorija.
 
+## Zaščita pošiljanja diplom
+
+Uspešen zapis rezultata vrne kratkoživ žeton za diplomo. Zahteva za diplomo pošlje
+žeton in naslov prejemnika. Strežnik uporabi podatke iz shranjenega rezultata.
+Za vsak žeton dovoli en poskus pošiljanja, tudi če SMTP vrne napako. Žetonov starejših
+rezultatov ni mogoče obnoviti. SQLite hrani zgoščeno vrednost žetona, čas veljavnosti
+in podatke o poskusu za omejevanje po naslovu IP. Naslova prejemnika ne shranjuje.
+
+Nastavitve servisa sprejemajo pozitivna cela števila:
+
+| Spremenljivka | Privzeto | Namen |
+| --- | ---: | --- |
+| `RAVI_CERTIFICATE_TOKEN_TTL_SECONDS` | 900 | Veljavnost žetona v sekundah |
+| `RAVI_CERTIFICATE_RATE_WINDOW_SECONDS` | 600 | Časovno okno za omejevanje v sekundah |
+| `RAVI_CERTIFICATE_IP_LIMIT` | 5 | Največ poskusov na naslov IP v oknu |
+| `RAVI_CERTIFICATE_GLOBAL_LIMIT` | 30 | Največ poskusov skupaj v oknu |
+
+Pri namestitvi posodobi frontend in API skupaj, ker novi API za diplomo zahteva žeton.
+Za omejevanje po naslovu IP zaupaj posredovanim naslovom samo od dejanskega
+povratnega posrednika. Uporabniki za istim javnim naslovom IP si delijo omejitev.
+
+## Regresijski testi
+
+V Python okolje za testiranje namesti `httpx` in zaženi
+`python -m unittest discover -s tests -p 'test_*.py'`. Testi uporabijo začasno
+SQLite bazo in nadomestek SMTP. Testi brskalnika zahtevajo Playwright in Chromium.
+Za sistemski Chromium zaženi
+`CHROMIUM_PATH=/usr/bin/chromium node --test tests/room-lifecycle.test.cjs`.
+
 ## Git
 
 - `main` — stabilna različica
