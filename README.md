@@ -50,24 +50,17 @@ Frontend trenutno kliče API prek:
 
 ## Lokalni zagon
 
-Frontend:
+Iz korena repozitorija:
 
 ```bash
-python -m http.server 8080
+python3 -m venv .venv
+.venv/bin/python -m pip install -r backend/requirements.txt
+.venv/bin/python devserver.py
 ```
 
-Backend:
-
-```bash
-python -m venv .venv
-. .venv/bin/activate
-pip install -r backend/requirements.txt
-
-LEADERBOARD_DB=/tmp/ravi-info-leaderboard.db \
-  uvicorn backend.main:app --host 127.0.0.1 --port 8011
-```
-
-SMTP nastavitve so produkcijske skrivnosti in niso del repozitorija.
+Odpri `http://127.0.0.1:3000/`. Isti proces streže frontend in obe produkcijski API
+poti. Ob zagonu ustvari začasno SQLite bazo in izklopi SMTP. Ob običajni ustavitvi
+začasno bazo odstrani. Za druga lokalna vrata uporabi `--port 3030`.
 
 ## Zaščita pošiljanja diplom
 
@@ -95,6 +88,8 @@ povratnega posrednika. Uporabniki za istim javnim naslovom IP si delijo omejitev
 V Python okolje za testiranje namesti `httpx` in zaženi
 `python -m unittest discover -s tests -p 'test_*.py'`. Testi uporabijo začasno
 SQLite bazo in nadomestek SMTP. Testi brskalnika zahtevajo Playwright in Chromium.
+Python zbirka vključuje tudi smoke teste namestitve. Za test Nginxa mora biti
+`nginx` v PATH ali pa nastavi `RAVI_NGINX` na njegovo izvršljivo datoteko.
 Za sistemski Chromium zaženi
 `CHROMIUM_PATH=/usr/bin/chromium node --test tests/room-lifecycle.test.cjs`.
 
@@ -108,32 +103,8 @@ Navodila za coding agente in Codex so v [AGENTS.md](AGENTS.md).
 
 ## Deploy
 
-Produkcijski checkout je:
-
-```bash
-/opt/inforavi
-```
-
-Po frontend spremembah praviloma zadostuje:
-
-```bash
-cd /opt/inforavi
-sudo git pull
-```
-
-Po backend spremembah:
-
-```bash
-cd /opt/inforavi
-sudo git pull
-sudo systemctl restart ravi-info-leaderboard
-```
-
-Pred deployem preveri:
-
-```bash
-python -m py_compile backend/main.py
-```
+Postopek za produkcijski `dev`, Nginx, systemd in SQLite je v
+[navodilih za namestitev in povrnitev izdaje](deploy/README.md).
 
 ## Namen
 

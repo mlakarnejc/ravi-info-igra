@@ -139,11 +139,8 @@ Za lokalni backend uporabi začasno bazo, nikoli produkcijske:
 LEADERBOARD_DB=/tmp/ravi-info-leaderboard.db uvicorn backend.main:app --host 127.0.0.1 --port 8011
 ```
 
-Za statični frontend lahko uporabiš:
-
-```bash
-python -m http.server 8080
-```
+Za lokalni frontend z enakima javnima API potema uporabi `python devserver.py`.
+Strežnik posluša na `127.0.0.1:3000`, uporabi začasno bazo in onemogoči SMTP.
 
 Pri preverjanju UI upoštevaj predvsem:
 - 1366×768
