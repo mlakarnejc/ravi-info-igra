@@ -99,10 +99,10 @@ E-pošta se uporablja samo za pošiljanje diplome in se NE shranjuje v SQLite.
 
 Validacija rezultata:
 - točno 8 časov sob,
-- vsak čas > 100 ms,
+- vsak čas najmanj 100 ms,
 - posamezna soba največ 30 min,
-- total se mora ujemati z vsoto sob,
-- skupni čas mora biti v veljavnem razponu.
+- skupni čas se od vsote sob lahko razlikuje največ za 25 ms,
+- skupni čas mora biti od 8 sekund do 2 ur, vključno z mejama.
 
 Nikoli ne zapisuj SMTP gesel, tokenov ali drugih skrivnosti v repozitorij.
 SMTP nastavitve pridejo iz environment spremenljivk systemd servisa.

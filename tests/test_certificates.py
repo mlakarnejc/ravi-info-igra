@@ -132,3 +132,27 @@ class CertificateTests(unittest.TestCase):
                     conn.execute("UPDATE certificate_grants SET claimed_at = ? WHERE claimed_at IS NOT NULL",
                                  (int(time.time()) - 601,))
                 self.assertEqual(self.send(tokens[2]).status_code, 200)
+
+    def test_concurrent_score_retry_returns_original_grant_without_duplicate_rows(self):
+        key = "a" * 64
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            attempts = list(pool.map(lambda _: self.save_score(submission_id=key), range(2)))
+        self.assertEqual(attempts[0]["certificate_token"], attempts[1]["certificate_token"])
+        conflict = self.client.post("/leaderboard", json={**SCORE, "nickname": "OTHER", "submission_id": key})
+        self.assertEqual(conflict.status_code, 409)
+        with sqlite3.connect(self.db) as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM scores").fetchone()[0], 1)
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM certificate_grants").fetchone()[0], 1)
+        with patch.object(main, "send_certificate_email") as send:
+            self.assertEqual(self.send(attempts[1]["certificate_token"]).status_code, 200)
+            self.assertEqual(self.send(attempts[0]["certificate_token"]).status_code, 409)
+            send.assert_called_once()
+
+    def test_time_display_uses_completed_tenths_and_validation_keeps_boundaries(self):
+        self.assertEqual(main.format_ms(59_999), "00:59.9")
+        self.assertEqual(main.format_ms(60_000), "01:00.0")
+        self.save_score(room_times_ms=[100, 1_900, 1_000, 1_000, 1_000, 1_000, 1_000, 1_000], total_ms=8_025)
+        invalid = self.client.post("/leaderboard", json={
+            **SCORE, "room_times_ms": [100, 1_900, 1_000, 1_000, 1_000, 1_000, 1_000, 1_000], "total_ms": 8_026,
+        })
+        self.assertEqual(invalid.status_code, 400)

@@ -93,6 +93,12 @@ Python zbirka vključuje tudi smoke teste namestitve. Za test Nginxa mora biti
 Za sistemski Chromium zaženi
 `CHROMIUM_PATH=/usr/bin/chromium node --test tests/room-lifecycle.test.cjs`.
 
+Za celotno misijo v brskalniku z začasno bazo in nadomestkom SMTP zaženi:
+
+```bash
+RAVI_PYTHON=.venv/bin/python CHROMIUM_PATH=/usr/bin/chromium node --test tests/playthrough.test.cjs
+```
+
 ## Git
 
 - `main` — stabilna različica
