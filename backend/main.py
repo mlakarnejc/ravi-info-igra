@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import hashlib
 import logging
 import os
@@ -55,6 +56,7 @@ class ScoreIn(BaseModel):
     room_times_ms: list[int] = Field(min_length=8, max_length=8)
     total_ms: int
     test_mode: bool = False
+    submission_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
 
     @field_validator("nickname")
     @classmethod
@@ -103,7 +105,7 @@ def pdf_escape(value: str) -> str:
 
 
 def format_ms(ms: int) -> str:
-    total_tenths = max(0, int(round(ms / 100)))
+    total_tenths = max(0, ms // 100)
     minutes, tenths = divmod(total_tenths, 600)
     seconds, tenth = divmod(tenths, 10)
     return f"{minutes:02d}:{seconds:02d}.{tenth}"
@@ -434,6 +436,14 @@ def init_db() -> None:
             )
             """
         )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS score_submissions (
+                submission_digest TEXT PRIMARY KEY NOT NULL,
+                score_id INTEGER NOT NULL
+            )
+            """
+        )
         conn.execute("CREATE INDEX IF NOT EXISTS idx_certificate_expiry ON certificate_grants (expires_at)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_certificate_claims ON certificate_grants (claimed_at)")
 
@@ -519,40 +529,72 @@ def post_leaderboard(score: ScoreIn, response: Response) -> dict:
     now = datetime.now(APP_TZ)
     played_date = now.date().isoformat()
 
-    token = secrets.token_urlsafe(32)
+    submission_digest = None
+    if score.submission_id is None:
+        token = secrets.token_urlsafe(32)
+    else:
+        key = bytes.fromhex(score.submission_id)
+        submission_digest = hashlib.sha256(key).hexdigest()
+        # A retry returns the original certificate token without storing its plaintext.
+        token = base64.urlsafe_b64encode(hashlib.sha256(b"ravi:certificate:" + key).digest()).decode().rstrip("=")
+
     now_seconds = int(now.timestamp())
     with connect() as conn:
-        saved = conn.execute(
-            """
-            INSERT INTO scores (
-                nickname, total_ms,
-                room1_ms, room2_ms, room3_ms, room4_ms,
-                room5_ms, room6_ms, room7_ms, room8_ms,
-                played_date, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                score.nickname,
-                score.total_ms,
-                *score.room_times_ms,
-                played_date,
-                now.isoformat(timespec="seconds"),
-            ),
-        )
-        conn.execute(
-            """
-            INSERT INTO certificate_grants (score_id, token_digest, expires_at)
-            VALUES (?, ?, ?)
-            """,
-            (saved.lastrowid, hashlib.sha256(token.encode()).hexdigest(), now_seconds + CERTIFICATE_TOKEN_TTL),
-        )
-        conn.execute(
-            """
-            DELETE FROM certificate_grants
-            WHERE expires_at <= ? AND (claimed_at IS NULL OR claimed_at <= ?)
-            """,
-            (now_seconds, now_seconds - CERTIFICATE_RATE_WINDOW),
-        )
+        conn.execute("BEGIN IMMEDIATE")
+        previous = None
+        if submission_digest is not None:
+            previous = conn.execute(
+                """
+                SELECT s.* FROM score_submissions d JOIN scores s ON s.id = d.score_id
+                WHERE d.submission_digest = ?
+                """,
+                (submission_digest,),
+            ).fetchone()
+
+        if previous is not None:
+            times = [previous[f"room{room}_ms"] for room in range(1, 9)]
+            if (previous["nickname"], times, previous["total_ms"]) != (
+                score.nickname, score.room_times_ms, score.total_ms
+            ):
+                raise HTTPException(status_code=409, detail="Rezultat te misije je že shranjen.")
+            played_date = previous["played_date"]
+        else:
+            saved = conn.execute(
+                """
+                INSERT INTO scores (
+                    nickname, total_ms,
+                    room1_ms, room2_ms, room3_ms, room4_ms,
+                    room5_ms, room6_ms, room7_ms, room8_ms,
+                    played_date, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    score.nickname,
+                    score.total_ms,
+                    *score.room_times_ms,
+                    played_date,
+                    now.isoformat(timespec="seconds"),
+                ),
+            )
+            conn.execute(
+                """
+                INSERT INTO certificate_grants (score_id, token_digest, expires_at)
+                VALUES (?, ?, ?)
+                """,
+                (saved.lastrowid, hashlib.sha256(token.encode()).hexdigest(), now_seconds + CERTIFICATE_TOKEN_TTL),
+            )
+            if submission_digest is not None:
+                conn.execute(
+                    "INSERT INTO score_submissions (submission_digest, score_id) VALUES (?, ?)",
+                    (submission_digest, saved.lastrowid),
+                )
+            conn.execute(
+                """
+                DELETE FROM certificate_grants
+                WHERE expires_at <= ? AND (claimed_at IS NULL OR claimed_at <= ?)
+                """,
+                (now_seconds, now_seconds - CERTIFICATE_RATE_WINDOW),
+            )
         conn.commit()
 
         all_best = best_scores(conn, 1000, "today")

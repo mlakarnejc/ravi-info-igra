@@ -267,8 +267,10 @@ test('room jumps mark the mission and a full reset restores normal score and cer
   await setResultInputs();
   assert.equal(await page.locator('#certificateEmail').isEnabled(), true);
   await page.evaluate(() => submitLeaderboardResult());
+  const submissionId = requests[1][2].submission_id;
+  assert.match(submissionId, /^[a-f0-9]{64}$/);
   assert.deepEqual(requests.slice(1), [
-    ['POST', '/inforavi/api/leaderboard', { nickname: 'RAVI', room_times_ms: Array(8).fill(1500), total_ms: 12000 }],
+    ['POST', '/inforavi/api/leaderboard', { nickname: 'RAVI', room_times_ms: Array(8).fill(1500), total_ms: 12000, submission_id: submissionId }],
     ['POST', '/inforavi/api/leaderboard/certificate', { certificate_token: 'test-receipt', email: 'player@example.test' }],
   ]);
 });
@@ -296,4 +298,97 @@ test('using a shortcut during a normal save prevents the pending certificate req
   await submission;
   assert.equal(await activeScreen(), 'screenResult');
   assert.deepEqual(requests, []);
+});
+
+test('older leaderboard responses cannot overwrite the selected tab or reset view', async () => {
+  await page.evaluate(() => {
+    window.reads = [];
+    window.fetch = () => new Promise((resolve) => reads.push(resolve));
+    openLeaderboardPreview();
+  });
+  await click('leaderboardAllBtn');
+  await page.evaluate(() => reads[1](Response.json({ top: [{ nickname: 'ALL', total_ms: 12999 }] })));
+  await page.locator('.leaderboard-name').getByText('ALL').waitFor();
+  await page.evaluate(() => reads[0](Response.json({ top: [{ nickname: 'OLD', total_ms: 10000 }] })));
+  assert.match(await page.locator('#leaderboardList').textContent(), /ALL.*00:12\.9/s);
+  assert.match(await page.locator('#leaderboardTitle').textContent(), /VSEH/);
+  await click('leaderboardTodayBtn');
+  await click('newMissionBtn');
+  await page.evaluate(() => reads[2](Response.json({ top: [{ nickname: 'RESET', total_ms: 10000 }] })));
+  assert.equal(await activeScreen(), 'screenIntro');
+  assert.doesNotMatch(await page.locator('#leaderboardList').textContent(), /RESET|OLD/);
+});
+
+test('rapid submits and a network retry share one mission submission key', async () => {
+  const keys = await page.evaluate(async () => {
+    showScreen('screenResult');
+    leaderboardNicknameInput.value = 'RAVI';
+    roomTiming.elapsed.fill(1500);
+    const keys = [];
+    window.fetch = async (url, options) => {
+      keys.push(JSON.parse(options.body).submission_id);
+      if (keys.length === 1) throw new Error('simulated lost response');
+      return Response.json({ top: [] });
+    };
+    await Promise.all([submitLeaderboardResult(), submitLeaderboardResult()]);
+    await submitLeaderboardResult();
+    await submitLeaderboardResult();
+    return keys;
+  });
+  assert.equal(keys.length, 2);
+  assert.match(keys[0], /^[a-f0-9]{64}$/);
+  assert.equal(keys[0], keys[1]);
+  assert.equal(await activeScreen(), 'screenLeaderboard');
+});
+
+test('room 1 stops processing collisions in the frame that completes the room', async () => {
+  await openRoom(0, 'startCatchGame');
+  await page.evaluate(() => {
+    catchScoreValue = catchTargetScore - 1;
+    const rect = document.getElementById('catchPlayer').getBoundingClientRect();
+    catchObjects = [true, false].map((good) => {
+      const el = document.createElement('div');
+      el.getBoundingClientRect = () => rect;
+      document.getElementById('catchGame').appendChild(el);
+      return { good, el, y: 0, speed: 0, label: 'fixture' };
+    });
+  });
+  await page.clock.runFor(50);
+  assert.match(await page.locator('#taskFeedback').textContent(), /NALOGA KONČANA/);
+  assert.deepEqual(await page.evaluate(() => [catchScoreValue, catchMistakeValue]), [10, 0]);
+});
+
+test('room 2 rejects a crash even if the robot is already at the target', async () => {
+  await openRoom(1, 'startTask2Game');
+  await page.evaluate(() => {
+    // Inject an invalid trailing command because the normal command cap is ten.
+    programCommands = [...programSolution, 'F'];
+    runProgramGame();
+  });
+  await page.clock.runFor(5800);
+  assert.equal(await activeScreen(), 'screenTask2');
+  assert.match(await page.locator('#task2Feedback').textContent(), /trčil/);
+  assert.equal(await page.evaluate(() => programAttempts), 1);
+});
+
+test('reset ignores a pending certificate response and leaves a new mission clean', async () => {
+  await page.evaluate(() => {
+    showScreen('screenResult');
+    leaderboardNicknameInput.value = 'RAVI';
+    certificateEmailInput.value = 'local@example.test';
+    roomTiming.elapsed.fill(1500);
+    window.fetch = (url) => url.endsWith('/certificate')
+      ? new Promise((resolve) => { window.completeCertificate = resolve; })
+      : Promise.resolve(Response.json({ top: [], certificate_token: 'fixture' }));
+    window.pendingSubmission = submitLeaderboardResult();
+  });
+  await page.waitForFunction(() => typeof window.completeCertificate === 'function');
+  await page.evaluate(async () => {
+    resetWholeMission();
+    completeCertificate(Response.json({ ok: true }));
+    await pendingSubmission;
+  });
+  assert.equal(await activeScreen(), 'screenIntro');
+  assert.equal(await page.locator('#leaderboardCertificateStatus').textContent(), '');
+  assert.equal(await page.locator('#leaderboardNickname').inputValue(), '');
 });

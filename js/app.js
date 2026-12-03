@@ -1,5 +1,7 @@
 const TEST_MODE = true;
-let mission = { test: false, submitting: false };
+let mission = { test: false, submitting: false, submitted: false };
+let leaderboardRead;
+let leaderboardWrite;
 
 const modules = [
   { name: 'Strojna in programska oprema', status: 'ready' },
@@ -317,13 +319,13 @@ function resetMissionTimers() {
 }
 
 function renderFinalTimingSummary() {
-  const total = roomTiming.elapsed.reduce((sum, value) => sum + value, 0);
+  const { room_times_ms, total_ms } = getCompletedTiming();
   const totalEl = document.getElementById('finalTotalTime');
-  if (totalEl) totalEl.textContent = formatGameTime(total);
+  if (totalEl) totalEl.textContent = formatGameTime(total_ms);
 
   document.querySelectorAll('[data-final-room]').forEach((element) => {
     const roomIndex = Number(element.dataset.finalRoom);
-    element.textContent = formatGameTime(roomTiming.elapsed[roomIndex] || 0);
+    element.textContent = formatGameTime(room_times_ms[roomIndex] || 0);
   });
 }
 
@@ -438,13 +440,19 @@ function startFinalSequence() {
 function resetWholeMission() {
   cancelGameplayWork();
   resetMissionTimers();
-  mission = { test: false, submitting: false };
+  cancelLeaderboardRequests();
+  mission = { test: false, submitting: false, submitted: false };
   resetTestToolbar?.();
   const nicknameInput = document.getElementById('leaderboardNickname');
   if (nicknameInput) nicknameInput.value = '';
   const certificateEmail = document.getElementById('certificateEmail');
   if (certificateEmail) certificateEmail.value = '';
   setCertificateStatus();
+  setLeaderboardScope('today');
+  renderLeaderboardRows();
+  document.getElementById('leaderboardOwnTime').textContent = '--:--.-';
+  document.getElementById('leaderboardOwnRank').textContent = 'UVRSTITEV: --';
+  renderFinalTimingSummary();
   updateFinalNextState();
   if (finalResetTimer) clearTimeout(finalResetTimer);
   if (finalCountdownTimer) clearInterval(finalCountdownTimer);
@@ -483,20 +491,17 @@ function resetWholeMission() {
     setTaskRestartVisible(taskNumber, false);
   }
 
-  mlPlaced = new Map();
-  mlStage = 0;
-  mlBusy = false;
-  updateMLStage(0);
-  setMLPhase('mlTrainingPhase');
-  renderMLTrainingCards();
-
   document.getElementById('screenFinal')?.classList.remove('final-sequence-start','final-sequence-revealed');
   document.getElementById('finalTransition')?.classList.add('finished');
 
+  document.querySelectorAll('.ravi-message-panel').forEach((panel) => {
+    panel.classList.remove('message-hint', 'message-error', 'message-success');
+    panel.classList.add('message-instruction');
+  });
   updateProgress();
   renderModules();
   syncRaviStageImages();
-shuffleMLPackageChoices();
+  shuffleMLPackageChoices();
   showScreen('screenIntro');
   scheduleInactivityReset();
 }
@@ -547,7 +552,7 @@ function updateFinalNextState() {
 
   if (finalNextBtn) {
     finalNextBtn.textContent = 'NA LESTVICO';
-    finalNextBtn.disabled = !ready;
+    finalNextBtn.disabled = !ready || mission.submitted;
   }
   if (finalNextHint) {
     finalNextHint.textContent = ready
@@ -584,14 +589,16 @@ scheduleInactivityReset();
 
 
 
-function getLeaderboardPayload() {
-  const nickname = leaderboardNicknameInput?.value.trim() || '';
+function getCompletedTiming() {
   const roomTimes = roomTiming.elapsed.map((value) => Math.round(value));
   return {
-    nickname,
     room_times_ms: roomTimes,
     total_ms: roomTimes.reduce((sum, value) => sum + value, 0)
   };
+}
+
+function getLeaderboardPayload() {
+  return { nickname: leaderboardNicknameInput?.value.trim() || '', ...getCompletedTiming() };
 }
 
 function renderLeaderboardRows(entries = []) {
@@ -619,6 +626,14 @@ function renderLeaderboardRows(entries = []) {
 
 let leaderboardScope = 'today';
 
+function cancelLeaderboardRequests() {
+  leaderboardRead?.abort();
+  leaderboardWrite?.abort();
+  leaderboardRead = null;
+  leaderboardWrite = null;
+  mission.submitting = false;
+}
+
 function setLeaderboardScope(scope) {
   leaderboardScope = scope === 'all' ? 'all' : 'today';
 
@@ -640,11 +655,21 @@ async function loadLeaderboard(scope = leaderboardScope) {
   const list = document.getElementById('leaderboardList');
   if (list) list.innerHTML = '<div class="leaderboard-empty">NALAGAM LESTVICO ...</div>';
 
-  const response = await fetch(`/inforavi/api/leaderboard?scope=${encodeURIComponent(leaderboardScope)}`);
-  if (!response.ok) throw new Error('Lestvice trenutno ni mogoče doseči.');
-  const data = await response.json();
-  renderLeaderboardRows(data.top || []);
-  return data;
+  leaderboardRead?.abort();
+  const controller = new AbortController();
+  leaderboardRead = controller;
+  try {
+    const response = await fetch(`/inforavi/api/leaderboard?scope=${encodeURIComponent(leaderboardScope)}`, {
+      signal: controller.signal
+    });
+    if (!response.ok) throw new Error('Lestvice trenutno ni mogoče doseči.');
+    const data = await response.json();
+    if (!controller.signal.aborted) renderLeaderboardRows(data.top || []);
+  } catch (error) {
+    if (!controller.signal.aborted && list) {
+      list.innerHTML = `<div class="leaderboard-empty">${escapeLeaderboardText(error?.message || 'Napaka pri nalaganju lestvice.')}</div>`;
+    }
+  }
 }
 
 function openResultPreview() {
@@ -666,7 +691,7 @@ function openResultPreview() {
   updateFinalNextState();
   showScreen('screenResult');
 
-  setTimeout(() => document.getElementById('leaderboardNickname')?.focus(), 50);
+  scheduleGameplayWork(() => document.getElementById('leaderboardNickname')?.focus(), 50);
 }
 
 
@@ -681,13 +706,7 @@ async function openLeaderboardPreview() {
   document.getElementById('leaderboardOwnRank').textContent = 'TESTNI PREDOGLED';
   showScreen('screenLeaderboard');
 
-  try {
-    await loadLeaderboard('today');
-  } catch (error) {
-    if (list) {
-      list.innerHTML = `<div class="leaderboard-empty">${escapeLeaderboardText(error?.message || 'Napaka pri nalaganju lestvice.')}</div>`;
-    }
-  }
+  await loadLeaderboard('today');
 }
 
 function escapeLeaderboardText(value) {
@@ -701,14 +720,18 @@ function escapeLeaderboardText(value) {
 
 async function submitLeaderboardResult() {
   if (mission.test) return openLeaderboardPreview();
-  if (mission.submitting) return;
+  if (mission.submitting || mission.submitted) return;
 
   const payload = getLeaderboardPayload();
   if (!payload.nickname) return;
   const emailState = getCertificateEmailState();
   const submittingMission = mission;
+  const controller = new AbortController();
+  leaderboardWrite = controller;
+  submittingMission.submissionId ??= Array.from(crypto.getRandomValues(new Uint8Array(32)),
+    (byte) => byte.toString(16).padStart(2, '0')).join('');
   submittingMission.submitting = true;
-  const isCurrent = () => mission === submittingMission && !submittingMission.test;
+  const isCurrent = () => !controller.signal.aborted && mission === submittingMission && !submittingMission.test;
 
   if (finalNextBtn) {
     finalNextBtn.disabled = true;
@@ -720,7 +743,8 @@ async function submitLeaderboardResult() {
     const response = await fetch('/inforavi/api/leaderboard', {
       method:'POST',
       headers:{ 'Content-Type':'application/json' },
-      body:JSON.stringify(payload)
+      signal:controller.signal,
+      body:JSON.stringify({ ...payload, submission_id: submittingMission.submissionId })
     });
 
     if (!response.ok) {
@@ -742,11 +766,13 @@ async function submitLeaderboardResult() {
 
     const data = await response.json();
     if (!isCurrent()) return;
+    submittingMission.submitted = true;
 
     if (emailState.valid) {
       try {
         const certificateResponse = await fetch('/inforavi/api/leaderboard/certificate', {
           method:'POST',
+          signal:controller.signal,
           headers:{ 'Content-Type':'application/json' },
           body:JSON.stringify({
             certificate_token: data.certificate_token,
@@ -778,6 +804,9 @@ async function submitLeaderboardResult() {
 
     setLeaderboardScope('today');
     renderLeaderboardRows(data.top || []);
+    submittingMission.submitting = false;
+    leaderboardWrite = null;
+    updateFinalNextState();
     showScreen('screenLeaderboard');
   } catch (error) {
     if (!isCurrent()) return;
@@ -789,8 +818,11 @@ async function submitLeaderboardResult() {
     console.error('Leaderboard submit error:', error);
     return;
   } finally {
-    submittingMission.submitting = false;
-    if (isCurrent() && finalNextBtn) finalNextBtn.textContent = 'NA LESTVICO';
+    if (leaderboardWrite === controller) {
+      submittingMission.submitting = false;
+      leaderboardWrite = null;
+      if (isCurrent() && finalNextBtn) finalNextBtn.textContent = 'NA LESTVICO';
+    }
   }
 }
 
@@ -798,7 +830,7 @@ document.getElementById('finalResultsBtn')?.addEventListener('click', () => {
   renderFinalTimingSummary();
   showScreen('screenResult');
   updateFinalNextState();
-  setTimeout(() => document.getElementById('leaderboardNickname')?.focus(), 80);
+  scheduleGameplayWork(() => document.getElementById('leaderboardNickname')?.focus(), 80);
 });
 
 finalNextBtn?.addEventListener('click', submitLeaderboardResult);
@@ -931,6 +963,7 @@ function syncRaviStageImages() {
 function showScreen(id) {
   const previous = document.querySelector('.screen.active')?.id;
   if (previous !== id) {
+    cancelLeaderboardRequests();
     cancelGameplayWork();
     if (previous === 'screenTask1') stopCatchGame();
     if (previous === 'screenTask3') {
@@ -1369,8 +1402,8 @@ function catchGameLoop(now) {
   const gameRect = game.getBoundingClientRect();
   const playerRect = player.getBoundingClientRect();
 
-  catchObjects.forEach((obj) => {
-    if (obj.hit) return;
+  for (const obj of catchObjects) {
+    if (obj.hit) continue;
     obj.y += obj.speed * dt;
     obj.el.style.top = `${obj.y}px`;
 
@@ -1395,6 +1428,8 @@ function catchGameLoop(now) {
 
         if (catchScoreValue >= catchTargetScore) {
           finishCatchGame();
+          scheduleGameplayWork(() => obj.el.remove(), 280);
+          break;
         }
       } else {
         obj.el.classList.add('caught-bad');
@@ -1417,7 +1452,7 @@ function catchGameLoop(now) {
       obj.hit = true;
       obj.el.remove();
     }
-  });
+  }
 
   catchObjects = catchObjects.filter((obj) => !obj.hit);
 
@@ -1673,7 +1708,7 @@ async function runProgramGame() {
 
   const reachedGoal = programRobot.x === programGoal.x && programRobot.y === programGoal.y;
 
-  if (reachedGoal) {
+  if (reachedGoal && !crashed) {
     modules[1].status = 'complete';
     modules[2].status = 'ready';
     completed = Math.max(completed, 2);
@@ -2899,6 +2934,8 @@ function renderRunnerPosition() {
 function stopRunnerGame() {
   document.getElementById('runnerPlayer')?.classList.remove('hit');
   runnerState.running = false;
+  runnerState.left = false;
+  runnerState.right = false;
   if (runnerState.raf) cancelAnimationFrame(runnerState.raf);
   runnerState.raf = null;
   if (runnerState.finishing) {
@@ -3480,6 +3517,8 @@ function chooseMLPackage(packageId) {
   const buttons = document.querySelectorAll('.ml-data-package');
 
   continueWrap?.classList.add('hidden');
+  buttons.forEach((button) => button.classList.remove('selected'));
+  if (continuePackageBtn) continuePackageBtn.onclick = null;
 
   if (packageId !== 'a') {
     feedback.className = 'ml-package-feedback wrong';
@@ -3497,7 +3536,6 @@ function chooseMLPackage(packageId) {
     return;
   }
 
-  buttons.forEach((button) => button.classList.remove('selected'));
   document.querySelector('.ml-data-package[data-package="a"]')?.classList.add('selected');
 
   feedback.className = 'ml-package-feedback correct';
@@ -3672,12 +3710,15 @@ function resetTask8() {
   feedback.textContent = '';
   document.getElementById('mlPackageContinueWrap')?.classList.add('hidden');
   document.getElementById('mlErrorExplain')?.classList.add('hidden');
+  const continuePackage = document.getElementById('mlContinueAfterPackage');
+  if (continuePackage) continuePackage.onclick = null;
   const mlContinueAfterError = document.getElementById('mlContinueAfterError');
   if (mlContinueAfterError) {
     mlContinueAfterError.disabled = true;
     mlContinueAfterError.hidden = true;
     mlContinueAfterError.classList.add('hidden');
     mlContinueAfterError.textContent = 'POPRAVI MODEL';
+    mlContinueAfterError.onclick = null;
   }
   
 
@@ -3987,16 +4028,5 @@ syncRaviStageImages();
 // RAVI_STAGE_IMAGES_READY
 
 
-document.getElementById('leaderboardTodayBtn')?.addEventListener('click', () => {
-  loadLeaderboard('today').catch((error) => {
-    const list = document.getElementById('leaderboardList');
-    if (list) list.innerHTML = `<div class="leaderboard-empty">${escapeLeaderboardText(error?.message || 'Napaka pri nalaganju lestvice.')}</div>`;
-  });
-});
-
-document.getElementById('leaderboardAllBtn')?.addEventListener('click', () => {
-  loadLeaderboard('all').catch((error) => {
-    const list = document.getElementById('leaderboardList');
-    if (list) list.innerHTML = `<div class="leaderboard-empty">${escapeLeaderboardText(error?.message || 'Napaka pri nalaganju lestvice.')}</div>`;
-  });
-});
+document.getElementById('leaderboardTodayBtn')?.addEventListener('click', () => loadLeaderboard('today'));
+document.getElementById('leaderboardAllBtn')?.addEventListener('click', () => loadLeaderboard('all'));
