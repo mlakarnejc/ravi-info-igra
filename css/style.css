@@ -10426,3 +10426,159 @@ h2 { font-size: clamp(28px, 4vw, 44px); margin: 8px 0 12px; letter-spacing: -.02
     grid-column:auto;
   }
 }
+
+/* Keep the action inside its explanation on narrow screens too. */
+#mlTestPhase .ml-test-actions #mlContinueAfterError { min-width:min(230px, 100%); }
+
+/* Open-day desktop viewports. Compact the surrounding layout while keeping
+   the hardware game's playfield and the existing motion timings intact. */
+@media (min-width:1100px) {
+  #screenTask3 .html-repair-layout {
+    grid-template-columns:minmax(0,1.7fr) minmax(210px,1fr);
+    gap:12px;
+  }
+  #screenTask3 .html-tag { min-height:44px; }
+  #screenTask3 .html-tags { gap:8px; }
+  #screenTask3 .html-live-page {
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+    grid-template-areas:
+      "nav nav"
+      "title title"
+      "text image"
+      "button image"
+      "footer footer";
+    min-height:0;
+    padding:12px;
+    gap:8px;
+  }
+  #screenTask3 .zone-nav { grid-area:nav; }
+  #screenTask3 .zone-title { grid-area:title; }
+  #screenTask3 .zone-image { grid-area:image; }
+  #screenTask3 .zone-text { grid-area:text; }
+  #screenTask3 .zone-button { grid-area:button; }
+  #screenTask3 .zone-footer { grid-area:footer; }
+  #screenTask3 .repair-zone {
+    min-height:52px;
+    padding:7px 10px;
+  }
+  #screenTask3 .repair-placeholder { padding-top:14px; }
+  #screenTask3 .zone-title.fixed .repair-placeholder { line-height:1.15; }
+  #screenTask3 .repair-image-placeholder {
+    width:100%;
+    height:96px;
+    min-height:0;
+    padding-top:0;
+  }
+  #screenTask3 .repair-ravi-photo {
+    width:100%;
+    height:100%;
+    min-height:0;
+    object-fit:contain;
+  }
+
+  #screenTask4 .data-stage-inner { padding:14px; }
+  #screenTask4 .data-filter-panel,
+  #screenTask4 .data-query-line,
+  #screenTask4 .data-phase-hint { margin-bottom:8px; }
+  #screenTask4 .data-table-wrap {
+    max-height:clamp(140px, calc(100dvh - 606px), 350px);
+    overflow-y:auto;
+  }
+  #screenTask4 .data-table :is(th, td) { padding-block:9px; }
+  #screenTask4 .data-table th {
+    position:sticky;
+    top:0;
+    z-index:1;
+    background:#101e31;
+  }
+
+  #screenFinal .final-tech-card {
+    left:auto !important;
+    transform:none !important;
+  }
+  #screenFinal .final-story-actions {
+    grid-column:2 !important;
+    justify-content:flex-start !important;
+  }
+}
+
+@media (min-width:1100px) and (max-height:940px) {
+  .app-shell:has(:is(#screenIntro, #screenRecovery, #screenTask1, #screenTask3, #screenTask4, #screenTask8, #screenFinal).active) > .topbar {
+    margin-bottom:14px;
+  }
+  :is(#screenIntro, #screenRecovery, #screenTask1, #screenTask3, #screenTask4, #screenTask8, #screenFinal).active {
+    --main-screen-gap:8px;
+  }
+
+  #screenIntro .intro-mission,
+  #screenIntro .intro-ravi-zone {
+    min-height:clamp(620px, calc(100dvh - 110px), 780px) !important;
+  }
+  #screenIntro .intro-briefing { padding-block:28px 34px !important; }
+  #screenIntro .intro-route { margin-block:12px 18px; }
+  #screenIntro .intro-ravi-avatar.has-ravi-image {
+    top:160px !important;
+    width:320px !important;
+    height:320px !important;
+  }
+  #screenIntro .intro-radar { top:179px !important; }
+  #screenIntro .intro-ravi-line-left { bottom:68px !important; }
+
+  #screenRecovery .recovery-tech-shell { padding-block:18px 24px; }
+  #screenRecovery .recovery-core {
+    width:200px;
+    height:200px;
+    margin-top:34px;
+  }
+  #screenRecovery .recovery-status-row { margin-top:10px; }
+  #screenRecovery .recovery-continue-btn { margin-top:16px; }
+
+  :is(#screenTask1, #screenTask3, #screenTask4) .task-card { padding-top:24px; }
+  #screenTask1 .catch-hud { margin-block:10px 8px; }
+  #screenTask3 .html-repair-layout,
+  #screenTask4 .data-game-stage { margin-top:12px; }
+
+  #screenTask8 .ml-lab-shell:has(#mlTestPhase.active) { padding-top:18px; }
+  #screenTask8 .ml-lab-shell:has(#mlTestPhase.active) .ml-topline { margin-bottom:10px; }
+  #mlTestPhase .ml-instruction { margin-bottom:8px; padding-block:8px; }
+
+  #screenFinal.final-sequence-revealed .final-tech-card {
+    height:auto !important;
+    min-height:min(600px, calc(100dvh - 170px)) !important;
+    grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) !important;
+    padding-block:24px !important;
+  }
+  #screenFinal.active .final-ravi-hero { min-height:0 !important; }
+  #screenFinal.active .final-ravi-hero .final-ravi-robot.has-ravi-image {
+    width:100% !important;
+    height:min(440px, 100%) !important;
+  }
+}
+
+@media (min-width:1100px) {
+  /* Read the prediction and act on it without leaving the same panel. */
+  #mlTestPhase .ml-test-scene { height:clamp(244px, calc(100dvh - 560px), 380px); }
+  #mlTestPhase .test-cat-card {
+    top:50%;
+    transform:translateY(-50%);
+    height:220px;
+  }
+  #mlTestPhase .ml-black-cat { top:-24px; }
+  #mlTestPhase .ml-detect-frame {
+    top:calc(50% + 10px);
+    transform:translateY(-50%);
+    height:208px;
+  }
+  #mlTestPhase .ml-error-explain {
+    box-sizing:border-box;
+    display:grid;
+    grid-template-columns:minmax(0,1fr) auto;
+    align-items:center;
+    gap:12px;
+    width:100%;
+    margin-top:10px;
+    padding:12px 14px;
+  }
+  #mlTestPhase .ml-error-explain.hidden { display:none; }
+  #mlTestPhase .ml-test-actions { margin:0; }
+}
