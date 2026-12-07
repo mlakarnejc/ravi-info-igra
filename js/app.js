@@ -1985,10 +1985,7 @@ function resetHtmlRepairGame() {
     feedback3.className = 'feedback';
   }
 
-  const ravi3 = document.getElementById('raviTask3Text');
-  if (ravi3) {
-    ravi3.textContent = '»Moja spletna stran je razpadla. Sestavi jo nazaj iz pravih HTML elementov.«';
-  }
+  setRaviMessage('raviTask3Text', '»Moja spletna stran je razpadla. Sestavi jo nazaj iz pravih HTML elementov.«');
 }
 
 function selectHtmlTag(tagButton) {
@@ -2072,6 +2069,7 @@ function tryHtmlRepair(tag, zone) {
 }
 
 function finishHtmlRepairGame() {
+  finishRoomTimer(2);
   const live = document.getElementById('htmlLivePage');
   const finalPreview = document.getElementById('htmlFinalPreview');
   const toolbox = document.getElementById('htmlToolbox');
@@ -2101,14 +2099,14 @@ function finishHtmlRepairGame() {
   completed = Math.max(completed, 3);
 
   const feedback3 = document.getElementById('task3Feedback');
-  const ravi3 = document.getElementById('raviTask3Text');
 
   feedback3.textContent = 'NALOGA KONČANA ✓ Spletna stran je pravilno sestavljena.';
   feedback3.className = 'feedback success';
-  ravi3.textContent = '»Stran je spet sestavljena. Zdaj je videti precej bolj spletno.«';
+  setRaviMessage('raviTask3Text', '»Stran je spet sestavljena. Zdaj je videti precej bolj spletno.«', 'success');
   document.getElementById('hubMessage').textContent = 'Spletni modul je aktiven. Upravljanje s podatki je odklenjeno.';
 
-  completeTaskFlow(2, 'task3Feedback', 'NALOGA KONČANA ✓ Spletna stran je pravilno sestavljena.', 1800);
+  // The existing build and reveal finish after 2400 ms. Hold the finished page for another 3000 ms.
+  completeTaskFlow(2, 'task3Feedback', 'NALOGA KONČANA ✓ Spletna stran je pravilno sestavljena.', 5400);
 }
 
 function initHtmlRepairGame() {
@@ -3420,7 +3418,7 @@ function initMLDropzones() {
 }
 
 function startMLTraining() {
-  updateMLStage(1);
+  updateMLStage(0);
   setMLPhase('mlTrainingAnimation');
   setRaviMessage('raviTask8Text', '»Model je pripravljen. Zdaj bom poskusil sam.«', 'instruction');
   document.getElementById('mlModelStatus').textContent = 'TRAINING';
@@ -3452,7 +3450,7 @@ function startMLTraining() {
     document.getElementById('mlModelStatus').textContent = 'ONLINE';
     document.getElementById('mlAccuracyStatus').textContent = '84 %';
     document.getElementById('raviTask8Text').textContent = '»Model je pripravljen. Zdaj bom poskusil sam.«';
-    updateMLStage(2);
+    updateMLStage(1);
     setMLPhase('mlTestPhase');
     setRaviMessage('raviTask8Text', '»Model je pripravljen. Zdaj bom poskusil sam.«', 'instruction');
     mlBusy = false;
@@ -3554,7 +3552,7 @@ function chooseMLPackage(packageId) {
 }
 
 function startMLRetrainingScan() {
-  updateMLStage(3);
+  updateMLStage(2);
   setMLPhase('mlRetrainScanPhase');
   setRaviMessage('raviTask8Text', '»Zmotil sem se. Moji učni podatki očitno niso bili dovolj raznoliki.«', 'instruction');
 
@@ -3594,7 +3592,7 @@ function startMLRetrainingScan() {
 }
 
 function startMLRetraining() {
-  updateMLStage(3);
+  updateMLStage(2);
   setMLPhase('mlTrainingAnimation');
   setRaviMessage('raviTask8Text', '»Zmotil sem se. Moji učni podatki očitno niso bili dovolj raznoliki.«', 'success');
 
@@ -3622,6 +3620,7 @@ function startMLRetraining() {
     document.getElementById('mlModelStatus').textContent = 'IMPROVED';
     document.getElementById('mlAccuracyStatus').textContent = '97 %';
     document.getElementById('raviTask8Text').textContent = '»Tokrat sem pravilno prepoznal primer. Boljši podatki so pomagali.«';
+    updateMLStage(3);
     setMLPhase('mlFinalPhase');
     setRaviMessage('raviTask8Text', '»Tokrat sem pravilno prepoznal primer. Boljši podatki so pomagali.«', 'instruction');
     runMLFinalRetest();

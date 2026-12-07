@@ -89,7 +89,7 @@ test('complete eight-room mission, score, PDF email and clean second mission', {
     await page.locator(`.html-tag[data-tag="${tag}"]`).click();
     await page.locator(`.repair-zone[data-answer="${tag}"]`).click();
   }
-  await recover(3);
+  await recover(3, 5500);
 
   await enter(4);
   await page.selectOption('#filterSpol', 'M');
