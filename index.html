@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>RAVI – Informativni dan</title>
   <link rel="icon" type="image/svg+xml" href="assets/images/favicon.svg">
-  <link rel="stylesheet" href="css/style.css?v=20261103-1740">
+  <link rel="stylesheet" href="css/style.css?v=20261207">
 </head>
 <body>
   <main class="app-shell">
@@ -587,7 +587,7 @@
 
           <div id="dataPhaseHint" class="data-phase-hint">1. FILTRIRAJ PODATKE</div>
 
-          <div class="data-table-wrap">
+          <div class="data-table-wrap" tabindex="0" role="region" aria-label="Rezultati">
             <table class="data-table">
               <thead>
                 <tr>
@@ -1062,12 +1062,14 @@
                 </div>
               </div>
               <div id="mlErrorExplain" class="ml-error-explain hidden">
-                <span class="ml-error-kicker">MODEL ERROR // ANALIZA</span>
-                <strong>RAVI je črno mačko napačno prepoznal kot psa.</strong>
-                <p>Model je pri učenju videl premalo raznolikih primerov. Zato se je oprl na napačne značilnosti, kot sta barva in velikost, namesto na pomembnejše razlike med mačko in psom.</p>
-              </div>
-              <div class="ml-test-actions">
-                <button id="mlContinueAfterError" class="primary-btn ml-error-action hidden" type="button" disabled hidden>POPRAVI MODEL</button>
+                <div>
+                  <span class="ml-error-kicker">MODEL ERROR // ANALIZA</span>
+                  <strong>RAVI je črno mačko napačno prepoznal kot psa.</strong>
+                  <p>Model je pri učenju videl premalo raznolikih primerov. Zato se je oprl na napačne značilnosti, kot sta barva in velikost, namesto na pomembnejše razlike med mačko in psom.</p>
+                </div>
+                <div class="ml-test-actions">
+                  <button id="mlContinueAfterError" class="primary-btn ml-error-action hidden" type="button" disabled hidden>POPRAVI MODEL</button>
+                </div>
               </div>
             </div>
 
