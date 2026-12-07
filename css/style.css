@@ -10582,3 +10582,315 @@ h2 { font-size: clamp(28px, 4vw, 44px); margin: 8px 0 12px; letter-spacing: -.02
   #mlTestPhase .ml-error-explain.hidden { display:none; }
   #mlTestPhase .ml-test-actions { margin:0; }
 }
+
+/* Desktop stations with limited viewport height. Preserve game surfaces and
+   recover space from the frame, heading, and footer before adjusting panels. */
+@media (min-width:1100px) and (max-height:1080px) {
+  .app-shell { padding-block:8px; }
+  .app-shell:has(.screen.active) > .topbar { margin-bottom:8px; }
+  .topbar .school-logo { height:38px; width:auto; }
+  .app-shell .screen.active { --main-screen-gap:0px; }
+  #screenStory.active { margin-top:0 !important; }
+  .app-shell .screen.active > .task-layout { padding-top:0; }
+
+  .screen[id^="screenTask"] .task-card {
+    display:grid;
+    grid-template-columns:max-content minmax(0,1fr);
+    column-gap:12px;
+    min-height:0;
+    padding-block:10px 8px;
+  }
+  .screen[id^="screenTask"] .task-card > * { grid-column:1 / -1; min-width:0; }
+  .screen[id^="screenTask"] .task-card > h2 {
+    margin:2px 0 0;
+    line-height:1.08;
+    padding-right:195px;
+  }
+  .screen[id^="screenTask"] .task-card > .task-goal { margin:2px 0; padding:0; }
+  .screen[id^="screenTask"] .task-card > .task-quick-hint { margin:0 !important; padding:0; }
+  .screen[id^="screenTask"] .task-card > .unified-game-surface { margin-block:6px 0; }
+  .screen[id^="screenTask"] .task-card > .task-actions {
+    grid-column:1;
+    align-self:center;
+    margin:6px 0 0 !important;
+  }
+  .screen[id^="screenTask"] .task-card > .subject-label {
+    margin:3px 0 0;
+    padding-block:2px;
+  }
+  .screen[id^="screenTask"] .task-card > .task-actions .ghost-btn,
+  #screenTask8 .ml-footer .ghost-btn { min-height:34px; }
+  #screenTask1 .catch-hud,
+  #screenTask6 .security-hud,
+  #screenTask7 .runner-hud { margin-block:3px; }
+  .screen[id^="screenTask"] .task-card > .task-timer-panel { top:10px !important; }
+
+  #screenRecovery .recovery-tech-shell {
+    display:grid !important;
+    grid-template-columns:minmax(220px,.8fr) minmax(0,1fr);
+    place-content:center;
+    align-items:center !important;
+    gap:8px 26px;
+    padding:72px 32px 26px;
+  }
+  #screenRecovery .recovery-tech-shell > :not(.recovery-core) { grid-column:2; margin-block:0; }
+  #screenRecovery .recovery-core { grid-area:1 / 1 / span 7; margin:0 auto; }
+  #screenRecovery .recovery-continue-btn { justify-self:center; }
+
+  #screenTask3 .html-repair-layout:has(#htmlFinalPreview:not(.hidden)) { grid-template-columns:minmax(0,1fr); }
+  #screenTask3 .final-web-hero { padding:18px 24px; min-height:0; }
+  #screenTask3 .final-web-hero img { max-height:180px; object-fit:contain; }
+
+  #screenTask4 .data-table-wrap { max-height:clamp(160px, calc(100dvh - 500px), 350px); }
+  #screenTask4 .data-confirm-actions { padding:3px 0 0; margin-top:5px; }
+
+  #screenTask8 .ml-lab-shell { min-height:0; padding:12px 20px; }
+  #screenTask8 .ml-topline { margin-bottom:8px; }
+  #screenTask8 .ml-topline .task-goal,
+  #screenTask8 .ml-topline .task-quick-hint { margin-block:2px !important; padding-block:0; }
+  #screenTask8 .ml-lab-shell > .task-timer-panel { top:70px !important; right:22px !important; }
+  #screenTask8 .ml-ravi-console,
+  #screenTask8 .ml-workbench,
+  #screenTask8 .ml-dataset-bank,
+  #screenTask8 .ml-dropzone { min-height:0; }
+  #screenTask8 .ml-ravi-console { gap:8px; padding:10px; }
+  #screenTask8 .ml-workbench { padding:8px 12px; }
+  #screenTask8 .ml-training-card { min-height:62px; padding:6px; }
+  #screenTask8 .ml-training-cards { gap:6px; }
+  #screenTask8 .ml-training-center,
+  #screenTask8 .ml-retrain-scan { height:280px; min-height:0; }
+  #screenTask8 .ml-footer {
+    display:flex !important;
+    flex-wrap:wrap;
+    align-items:center;
+    margin-top:6px;
+    padding:0;
+    gap:8px;
+  }
+  #screenTask8 .ml-footer > * { margin:0 !important; }
+  #screenTask8 .ml-footer .subject-label { margin-left:auto !important; }
+  #mlFinalPhase .ml-final-scan { height:270px; }
+  #mlFinalPhase .ml-final-insight { width:auto; margin:0; padding:12px; }
+  #mlFinalPhase .final-cat-card { top:16px; height:230px; }
+  #mlFinalPhase .ml-detect-frame { top:30px; height:216px; }
+
+  #screenLeaderboard .leaderboard-list { gap:4px; }
+  #screenLeaderboard .leaderboard-row { min-height:0; padding-block:4px; }
+  #screenLeaderboard .leaderboard-card { padding-block:18px; }
+}
+
+@media (min-width:1100px) and (max-height:800px) {
+  .screen[id^="screenTask"] .task-card > h2 { font-size:clamp(27px, 3vw, 37px); }
+  .screen[id^="screenTask"] .task-card > .task-goal,
+  .screen[id^="screenTask"] .task-card > .task-quick-hint { line-height:1.25; }
+  #screenIntro .intro-mission,
+  #screenIntro .intro-ravi-zone { min-height:0 !important; }
+  #screenIntro .intro-briefing { padding-block:18px !important; }
+  #screenIntro .intro-briefing h1 { margin-block:5px 12px; }
+  #screenIntro .intro-title-main { font-size:clamp(42px,4vw,60px); }
+  #screenIntro .intro-route { margin-block:5px 10px; }
+  #screenIntro .intro-ravi-avatar.has-ravi-image { top:145px !important; width:270px !important; height:270px !important; }
+  #screenIntro .intro-radar { top:128px !important; }
+  #screenIntro .intro-ravi-line-left { bottom:53px !important; }
+  #screenIntro .intro-bootbar { bottom:18px !important; }
+
+  #screenStory .story-corridor { min-height:0 !important; height:calc(100dvh - 68px); }
+  #screenStory .story-door-wrap { top:132px !important; bottom:20px; height:auto; }
+
+  #screenTask8 .ml-topline h2 { margin-block:2px; }
+  #screenTask8 .ml-workbench .ml-instruction { margin-bottom:6px; padding-block:6px; }
+  #screenTask8 .ml-training-layout { gap:8px; }
+  #screenTask8 .ml-package-feedback { margin-block:6px; min-height:0; }
+}
+
+@media (min-width:1100px) and (max-height:1080px) {
+  .app-shell:has(.screen.active) > .topbar { margin-bottom:6px !important; }
+  .screen[id^="screenTask"] .task-card > .task-goal,
+  .screen[id^="screenTask"] .task-card > .task-quick-hint { margin:2px 0 !important; min-height:0; }
+  .screen[id^="screenTask"] .task-card > .task-actions .ghost-btn,
+  #screenTask8 .ml-footer .ghost-btn { min-height:34px !important; height:auto; padding:6px 12px; }
+  #screenTask8 .ml-footer { margin-top:6px !important; }
+  #screenTask8 .ml-footer .subject-label { width:auto !important; }
+  #screenTask8 .ml-topline .eyebrow { margin:0; }
+  #screenTask8 .ml-core-wrap.has-ravi-image { height:170px !important; margin-block:0 !important; }
+  #screenTask8 .ml-ravi-speech { margin:0 !important; }
+  #mlFinalPhase .ml-final-test { grid-template-columns:minmax(0,2fr) minmax(240px,1fr) !important; align-items:start; }
+}
+
+@media (min-width:1100px) and (max-height:800px) {
+  .screen[id^="screenTask"] .task-card { padding-top:8px; }
+  .screen[id^="screenTask"] .task-card > h2 { font-size:32px; padding-right:175px; }
+  .screen[id^="screenTask"] .task-card > .subject-label { grid-row:1; grid-column:2; justify-self:start; margin:0; }
+  .screen[id^="screenTask"] .task-card > .task-number { grid-area:1 / 1; align-self:center; padding-right:8px; }
+  .screen[id^="screenTask"] .task-card > .unified-game-surface { margin-top:6px !important; }
+  .screen[id^="screenTask"] .task-card > .task-timer-panel { top:28px !important; }
+  #screenTask1 .task-card > .task-quick-hint { grid-area:4 / 1; }
+  #screenTask1 .catch-hud { grid-area:4 / 2; justify-content:flex-start; margin:2px 0; align-self:center; }
+  #screenTask2 .program-board-wrap { padding-block:4px; }
+  #screenTask4 .data-stage-inner { padding:8px 12px; }
+  #screenTask4 .data-confirm-actions { padding:0; }
+  #screenTask4 .data-filter-panel, #screenTask4 .data-query-line, #screenTask4 .data-phase-hint { margin-bottom:5px; }
+  #screenTask6 .security-hud,
+  #screenTask7 .runner-hud { margin:2px 0 !important; }
+
+  #screenTask8 .ml-lab-shell > .task-timer-panel { top:68px !important; }
+  #screenTask8 .ml-training-card { min-height:58px; }
+  #screenTask8 .ml-dataset-bank { padding:8px; }
+  #screenTask8 .ml-dropzone { padding:10px; }
+  #screenTask8 .ml-dropzone-icon { margin-block:4px; }
+
+  #screenResult .result-card { margin-block:0 !important; padding-block:18px !important; }
+  #screenLeaderboard .leaderboard-list:has(.leaderboard-row:nth-child(6)) {
+    display:grid;
+    grid-auto-flow:column;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    grid-template-rows:repeat(5,auto);
+  }
+}
+
+@media (min-width:1100px) and (max-height:800px) {
+  .screen[id^="screenTask"] .task-card {
+    grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);
+    padding-block:6px;
+  }
+  .screen[id^="screenTask"] .task-card > .task-number { grid-column:1; }
+  .screen[id^="screenTask"] .task-card > .subject-label { grid-column:1; justify-self:end; }
+  .screen[id^="screenTask"] .task-card > .task-actions {
+    grid-area:1 / 2;
+    justify-content:flex-end;
+    margin:0 !important;
+  }
+  .screen[id^="screenTask"] .task-card > .task-goal { grid-area:3 / 1; }
+  .screen[id^="screenTask"] .task-card > .task-quick-hint { grid-area:3 / 2; }
+  #screenTask1 .catch-hud { grid-column:1 / -1; }
+  .screen[id^="screenTask"] .task-card > .network-topology-layout { margin-block:6px 0; }
+  #screenTask4 .data-table-wrap { max-height:160px; }
+  #screenTask4 .data-filter-panel, #screenTask4 .data-query-line { padding-block:4px; }
+
+  #screenTask8 .ml-topline .eyebrow { margin-bottom:0 !important; }
+  #screenTask8 .ml-topline h2 { line-height:1.04; }
+  #screenTask8 .ml-topline .task-goal,
+  #screenTask8 .ml-topline .task-quick-hint { line-height:1.25; }
+  #screenTask8 .ml-lab-shell:has(#mlTestPhase.active) { padding-top:12px; }
+  #screenTask8 .ml-core-wrap.has-ravi-image { height:145px !important; }
+  #screenTask8 .ml-system-readout div { padding-block:5px; }
+  #screenTask8 .ml-training-cards { grid-template-columns:repeat(4,minmax(0,1fr)); }
+  #screenTask8 .ml-training-card { min-height:70px; }
+  #screenTask8 .ml-workbench .ml-sample-analysis { margin-block:4px; padding-block:6px; }
+  #mlFinalPhase .ml-final-scan { min-height:270px; }
+
+  #screenResult.active { min-height:0; padding-block:8px; }
+}
+
+@media (min-width:1100px) and (max-height:800px) {
+  .screen[id^="screenTask"] .task-card > :is(h2, .task-number, .task-goal, .task-quick-hint) { max-width:none; }
+  .screen[id^="screenTask"] .task-card > .subject-label { align-self:center; padding:0; border-top:0; text-align:left; }
+  .screen[id^="screenTask"] .task-card > .task-actions {
+    align-self:center;
+    flex-wrap:nowrap;
+    gap:6px;
+  }
+  .screen[id^="screenTask"] .task-card > .task-actions .ghost-btn {
+    min-width:0 !important;
+    padding-inline:12px !important;
+  }
+  #screenTask1 .task-card,
+  #screenTask3 .task-card,
+  #screenTask4 .task-card { padding-top:6px; }
+  #screenTask6 .security-hud,
+  #screenTask7 .runner-hud { padding-block:4px; }
+  #screenTask4 .data-filter-panel { gap:8px; }
+  #screenTask4 .data-query-line { margin-bottom:3px; }
+  #screenTask4 .data-table-wrap { max-height:clamp(150px, calc(100dvh - 500px), 250px); }
+
+  #screenTask8 .ml-core-wrap.has-ravi-image { height:130px !important; }
+  #screenTask8 .ml-workbench .ml-monitor-bar { margin-bottom:6px; }
+  #mlTestPhase .ml-error-explain { padding:8px 10px; margin-top:6px; }
+  #mlTestPhase .ml-test-scene { height:236px; }
+  #mlTestPhase .ml-detect-frame { height:198px; }
+  #mlTestPhase .test-cat-card { height:204px; }
+  #mlTestPhase .ml-black-cat { top:-33px; }
+}
+
+.task-layout .ravi-side > .feedback:not(.hidden):not(:empty) {
+  margin:8px 0 0;
+  padding:8px 10px;
+}
+.task-layout .ravi-side > .feedback:empty { display:none; }
+
+@media (min-width:1100px) and (max-height:800px) {
+  .screen[id^="screenTask"] .task-card > .task-actions { margin:0 !important; }
+  #screenTask2 .program-board-wrap { padding-block:0; }
+
+  #screenTask4 .data-stage-inner {
+    display:grid;
+    grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);
+    gap:4px 8px;
+  }
+  #screenTask4 .data-stage-inner > :is(.data-filter-panel, .data-table-wrap, .data-confirm-actions) {
+    grid-column:1 / -1;
+  }
+  #screenTask4 .data-stage-inner > :is(.data-filter-panel, .data-query-line, .data-phase-hint) { margin:0; }
+  #screenTask4 .data-phase-hint { align-self:center; }
+  #screenTask4 .data-filter,
+  #screenTask4 .data-result-count { padding:7px 10px; }
+  #screenTask4 .data-confirm-actions { padding:0 !important; margin:0; }
+
+  #screenTask8 .ml-ravi-console { padding-block:6px; gap:5px; }
+  #screenTask8 .ml-topline .task-quick-hint { margin:0 !important; }
+  #screenTask8 .ml-footer .subject-label { padding-block:2px; }
+}
+
+@media (min-width:1100px) and (max-height:1080px) {
+  #screenResult.active { min-height:0; padding-block:8px; }
+  #screenFinal.active:not(.final-sequence-revealed) .final-tech-card {
+    height:auto !important;
+    min-height:0 !important;
+  }
+  #screenTask4 .data-table-wrap { max-height:clamp(150px, calc(100dvh - 594px), 350px); }
+  #screenTask4 .data-confirm-actions { padding:0 !important; }
+  #mlRetrainPhase.active {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) max-content;
+    align-items:center;
+    column-gap:10px;
+  }
+  #mlRetrainPhase > :is(.ml-instruction, .ml-package-grid) { grid-column:1 / -1; }
+  #mlRetrainPhase .ml-package-feedback { margin-block:6px 0; padding:8px 10px; min-height:0; }
+  #mlRetrainPhase .ml-package-continue { margin:6px 0 0; }
+}
+
+@media (min-width:1100px) and (max-height:800px) {
+  .app-shell { padding-bottom:2px; }
+  #screenTask2 .program-legend { margin-top:4px; }
+  #screenTask4 .data-table-wrap { max-height:clamp(150px, calc(100dvh - 500px), 250px); }
+  #screenFinal.active .final-tech-card { padding-bottom:18px !important; }
+}
+
+@media (min-width:1100px) and (max-height:1080px) {
+  #screenHub.active {
+    display:grid;
+    grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);
+    gap:10px 18px;
+  }
+  #screenHub .section-head { grid-column:1 / -1; margin:0; }
+  #screenHub .hub-stage { grid-area:2 / 1 / span 2; min-height:380px; margin:0; }
+  #screenHub .hub-modules-head { grid-area:2 / 2; margin:0; }
+  #screenHub .module-grid { grid-area:3 / 2; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  #screenHub .module-card { min-height:82px; padding:8px 12px; }
+  #screenHub .module-name { margin-block:3px; }
+}
+
+@media (min-width:1100px) and (max-height:800px) {
+  #mlRetrainPhase .ml-data-package { min-height:225px; padding:12px; }
+  #mlRetrainPhase .ml-package-icons { margin-block:10px; }
+}
+
+@media (min-width:1100px) and (max-height:1080px) {
+  #screenTask8 .ml-core-wrap.has-ravi-image { grid-template-rows:minmax(0,1fr); }
+  #screenTask8 .ml-core-wrap.has-ravi-image .ravi-stage-image { min-height:0; }
+  #screenTask8 .ml-footer :is(#resetTask8, #backHub8) { margin:0 !important; }
+  #mlFinalPhase .final-cat-card { left:24px; }
+  #mlFinalPhase .ml-detect-frame { left:14px; width:280px; }
+  #mlFinalPhase .ml-prediction-panel { right:12px; width:min(230px,42%); }
+}

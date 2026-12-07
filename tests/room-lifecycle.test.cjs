@@ -2,7 +2,7 @@
 // CHROMIUM_PATH=/usr/bin/chromium node --test tests/room-lifecycle.test.cjs
 // Omit CHROMIUM_PATH to use Playwright's installed Chromium.
 const assert = require('node:assert/strict');
-const { readFile } = require('node:fs/promises');
+const { readFile, mkdir } = require('node:fs/promises');
 const { resolve, extname } = require('node:path');
 const { before, after, beforeEach, afterEach, test } = require('node:test');
 const { chromium } = require('playwright');
@@ -90,7 +90,7 @@ test('room 3 restart cancels the victory reveal and restores the image placehold
   });
   assert.equal(await page.locator('.repair-ravi-photo').count(), 1);
   await click('resetTask3');
-  await page.clock.runFor(2600);
+  await page.clock.runFor(5500);
   assert.equal(await activeScreen(), 'screenTask3');
   assert.equal(await page.locator('.repair-ravi-photo').count(), 0);
   assert.equal((await page.locator('.repair-image-placeholder').innerText()).trim(), 'SLIKA MANJKA');
@@ -159,7 +159,7 @@ test('inactivity reset cancels room 8 training and clears mission timing', async
   await page.clock.fastForward(179000);
   await openRoom(7, 'startTask8Game');
   await page.evaluate(() => startMLTraining());
-  assert.equal(await page.evaluate(() => mlStage), 1);
+  assert.equal(await page.locator('#mlTrainingAnimation.active').count(), 1);
   await page.clock.runFor(5300);
   assert.equal(await activeScreen(), 'screenIntro');
   assert.deepEqual(await page.evaluate(() => [getTotalElapsedMs(), mlStage, mlPlaced.size]), [0, 0, 0]);
@@ -392,3 +392,194 @@ test('reset ignores a pending certificate response and leaves a new mission clea
   assert.equal(await page.locator('#leaderboardCertificateStatus').textContent(), '');
   assert.equal(await page.locator('#leaderboardNickname').inputValue(), '');
 });
+
+test('room 3 shows the finished page for three untimed seconds and cancels recovery on Back', async () => {
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 500));
+  async function completePage() {
+    await openRoom(2, 'startTask3Game');
+    await page.clock.runFor(650);
+    await page.evaluate(() => {
+      document.querySelectorAll('.repair-zone').forEach((zone) => tryHtmlRepair(zone.dataset.answer, zone));
+    });
+    const timer = await page.evaluate(() => [roomTiming.finished[2], getRoomElapsedMs(2), getTotalElapsedMs()]);
+    assert.equal(timer[0], true);
+    await page.clock.runFor(2430);
+    assert.equal(await page.locator('#htmlFinalPreview:not(.hidden)').count(), 1);
+    assert.match(await page.locator('#task3Feedback').textContent(), /NALOGA KONČANA/);
+    assert.match(await page.locator('#raviTask3Text').textContent(), /spet sestavljena/);
+    await page.clock.runFor(2850);
+    assert.equal(await activeScreen(), 'screenTask3');
+    assert.deepEqual(await page.evaluate(() => [roomTiming.finished[2], getRoomElapsedMs(2), getTotalElapsedMs()]), timer);
+  }
+
+  await completePage();
+  await page.clock.runFor(140);
+  assert.equal(await activeScreen(), 'screenRecovery');
+  await page.evaluate(() => resetWholeMission());
+  await completePage();
+  await click('backHub3');
+  await page.clock.runFor(6000);
+  assert.equal(await activeScreen(), 'screenStory');
+});
+
+for (const [width, height] of [[1920,1080], [1600,900], [1366,768], [1280,720], [1280,650]]) {
+  test(`desktop mission fits ${width}×${height}`, { timeout: 90000 }, async () => {
+    await page.setViewportSize({ width, height });
+    const screenshotDir = [650,768].includes(height) && process.env.RAVI_VIEWPORT_SCREENSHOTS;
+    if (screenshotDir) await mkdir(screenshotDir, { recursive: true });
+
+    async function check(name, ml = false, phase) {
+      const screenshot = ml && screenshotDir;
+      if (screenshot) await page.screenshot({
+        path: resolve(screenshotDir, `${width}x${height}-${name}.png`), animations: 'disabled',
+      });
+      const problems = await page.evaluate(({ width, height }) => {
+        window.scrollTo({ top: 0, behavior: 'instant' });
+        const issues = [];
+        const root = document.documentElement;
+        if (innerWidth !== width || innerHeight !== height || devicePixelRatio !== 1) issues.push('incorrect viewport');
+        if (root.scrollHeight > height || root.scrollWidth > width) {
+          issues.push(`page overflow ${root.scrollWidth}×${root.scrollHeight}`);
+        }
+        const screen = document.querySelector('.screen.active');
+        const selectors = [
+          'button', '.unified-game-surface', '.start-instruction-list', '.task-goal', '.task-quick-hint',
+          '.feedback', '.ravi-message-panel', '.task-timer-panel', '.ml-footer', '.ml-stage-indicator',
+          '.ml-phase.active', '.ml-error-explain', '#htmlFinalPreview', '.data-table-wrap',
+        ].join(',');
+        for (const element of screen.querySelectorAll(selectors)) {
+          const style = getComputedStyle(element);
+          if (!element.getClientRects().length || style.visibility === 'hidden') continue;
+          const { left, right, top, bottom } = element.getBoundingClientRect();
+          if (left < -1 || right > width + 1 || top < -1 || bottom > height + 1) {
+            issues.push(`${element.id || element.className || element.tagName} ends at ${Math.round(bottom)}`);
+          }
+        }
+        if (screen.id === 'screenTask8') {
+          const robot = screen.querySelector('.ml-core-wrap .ravi-stage-image').getBoundingClientRect();
+          const speech = screen.querySelector('.ml-ravi-speech').getBoundingClientRect();
+          if (robot.bottom > speech.top + 1) issues.push('RAVI overlaps his feedback');
+          const final = screen.querySelector('#mlFinalPhase.active');
+          if (final) {
+            const frame = final.querySelector('.ml-detect-frame').getBoundingClientRect();
+            const prediction = final.querySelector('.ml-prediction-panel').getBoundingClientRect();
+            if (frame.right > prediction.left) issues.push('the retest prediction overlaps the detection frame');
+          }
+        }
+        return issues;
+      }, { width, height });
+      assert.deepEqual(problems, [], name);
+      if (phase) assert.equal(await page.locator('#mlStageLabel').textContent(), `${phase} / 4`, name);
+    }
+
+    await check('intro');
+    await page.evaluate(() => showScreen('screenHub'));
+    await check('module-hub');
+    await page.evaluate(() => showScreen('screenPlaceholder'));
+    await check('placeholder');
+    for (let room = 0; room < 8; room += 1) {
+      await page.evaluate((room) => showStoryRoom(room), room);
+      await check(`story-${room + 1}`);
+      await page.evaluate((room) => openModule(room), room);
+      await check(room === 7 ? '01-instructions' : `instructions-${room + 1}`, room === 7);
+      await click(room ? `startTask${room + 1}Game` : 'startCatchGame');
+      await check(room === 7 ? '02-classification' : `play-${room + 1}`, room === 7, room === 7 ? 1 : undefined);
+
+      if (room < 7) {
+        await page.evaluate((room) => {
+          switch (room) {
+            case 0: catchMistakeValue += 1; document.getElementById('taskFeedback').textContent = 'Napačno ✕ Napačen predmet.'; break;
+            case 1: programCommands = ['F','F','F']; runProgramGame(); break;
+            case 2: tryHtmlRepair('img', document.querySelector('.zone-title')); break;
+            case 3: checkTask4(); break;
+            case 4: chooseTopologyNode('phone'); break;
+            case 5: classifySecurityMessage(activeSecurityMessages[0].safe ? 'danger' : 'safe'); break;
+            case 6: runnerHit(); break;
+          }
+        }, room);
+        if (room === 1) await page.clock.runFor(1250);
+        await check(`feedback-${room + 1}`);
+        if (room === 2) {
+          await page.evaluate(() => {
+            document.querySelectorAll('.repair-zone').forEach((zone) => tryHtmlRepair(zone.dataset.answer, zone));
+          });
+          await page.clock.runFor(2500);
+          await check('completed-website');
+        }
+        if ([0,1,3,4,5,6].includes(room)) {
+          await page.evaluate((room) => {
+            switch (room) {
+              case 0: finishCatchGame(); break;
+              case 1: programCommands = [...programSolution]; runProgramGame(); break;
+              case 3:
+                document.getElementById('filterSpol').value = 'M';
+                document.getElementById('filterProgram').value = 'Računalništvo';
+                document.getElementById('filterLetnik').value = '3.';
+                sortDataByPoints();
+                checkTask4();
+                break;
+              case 4: finishNetworkGame(); break;
+              case 5: finishSecurityGame(); break;
+              case 6: finishRunnerGame(); break;
+            }
+          }, room);
+          if (room === 1) await page.clock.runFor(3700);
+          await check(`success-${room + 1}`);
+        }
+      } else {
+        await page.evaluate(() => {
+          placeMLItem('cat1', 'dog');
+        });
+        await page.clock.runFor(580);
+        await check('03-classification-error', true, 1);
+        await page.clock.runFor(600);
+        for (const kind of ['cat', 'dog']) {
+          for (let sample = 1; sample <= 4; sample += 1) {
+            await page.evaluate(({ kind, sample }) => placeMLItem(kind + sample, kind), { kind, sample });
+            await page.clock.fastForward(530);
+            await page.clock.fastForward(565);
+          }
+        }
+        await check('04-training', true, 1);
+        await page.clock.runFor(4400);
+        await check('05-first-scan', true, 2);
+        await page.clock.runFor(1500);
+        await check('06-prediction-error', true, 2);
+        await click('mlContinueAfterError');
+        await check('07-packages', true, 3);
+        await page.evaluate(() => chooseMLPackage('b'));
+        await check('08-package-error', true, 3);
+        await page.evaluate(() => chooseMLPackage('a'));
+        await check('09-package-success', true, 3);
+        await click('mlContinueAfterPackage');
+        await check('10-new-data-scan', true, 3);
+        await page.clock.runFor(4900);
+        await check('11-retraining', true, 3);
+        await page.clock.runFor(3300);
+        await check('12-final-scan', true, 4);
+        await page.clock.runFor(1400);
+        await check('13-final-success', true, 4);
+      }
+
+      await page.evaluate((room) => {
+        cancelGameplayWork();
+        showRecoveryAfterModule(room);
+      }, room);
+      await check(`recovery-${room + 1}`, room === 7);
+    }
+
+    await page.evaluate(() => startFinalSequence());
+    await check('final-boot');
+    await page.clock.runFor(2700);
+    await check('final-reveal');
+    await click('finalResultsBtn');
+    await check('result');
+    await page.evaluate(() => {
+      showScreen('screenLeaderboard');
+      renderLeaderboardRows(Array.from({ length: 10 }, (_, index) => ({
+        nickname: 'DOLG-VZDEVEK', total_ms: 12345 + index, is_current: index === 4,
+      })));
+    });
+    await check('ten-row-leaderboard');
+  });
+}
