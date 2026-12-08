@@ -156,6 +156,8 @@ test('room 8 restart cancels a pending sample placement', async () => {
 });
 
 test('inactivity reset cancels room 8 training and clears mission timing', async () => {
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 5000));
+  await page.evaluate(() => window.dispatchEvent(new Event('pointerdown')));
   await page.clock.fastForward(179000);
   await openRoom(7, 'startTask8Game');
   await page.evaluate(() => startMLTraining());
@@ -453,6 +455,21 @@ for (const [width, height] of [[1920,1080], [1600,900], [1366,768], [1280,720], 
           const { left, right, top, bottom } = element.getBoundingClientRect();
           if (left < -1 || right > width + 1 || top < -1 || bottom > height + 1) {
             issues.push(`${element.id || element.className || element.tagName} ends at ${Math.round(bottom)}`);
+          }
+        }
+        const timer = screen.querySelector('.task-card > .task-timer-panel');
+        if (timer?.getClientRects().length) {
+          const timerBounds = timer.getBoundingClientRect();
+          const title = document.createRange();
+          title.selectNodeContents(screen.querySelector('.task-card > h2'));
+          const navigation = [...screen.querySelectorAll('.task-actions button')]
+            .flatMap((button) => [...button.getClientRects()]);
+          for (const bounds of [...title.getClientRects(), ...navigation]) {
+            if (bounds.left < timerBounds.right && bounds.right > timerBounds.left &&
+                bounds.top < timerBounds.bottom && bounds.bottom > timerBounds.top) {
+              issues.push('timer overlaps the room title or navigation');
+              break;
+            }
           }
         }
         if (screen.id === 'screenTask8') {
