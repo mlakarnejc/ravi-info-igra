@@ -1248,7 +1248,7 @@ function checkTask1() {
 const catchItems = [
   { label: 'CPU', icon: '🧠', good: true, purpose: 'izvaja ukaze programov' },
   { label: 'RAM', icon: '▥', good: true, purpose: 'začasno hrani podatke, ki jih programi uporabljajo' },
-  { label: 'SSD', icon: '💾', good: true, purpose: 'shrani datoteke tudi po izklopu računalnika' },
+  { label: 'SSD', icon: '💾', good: true, purpose: 'ohrani datoteke tudi po izklopu računalnika' },
   { label: 'MIŠKA', icon: '🖱️', good: true },
   { label: 'TIPKOVNICA', icon: '⌨️', good: true },
   { label: 'ZASLON', icon: '🖥️', good: true },
@@ -1758,7 +1758,7 @@ async function runProgramGame() {
   const failedIndex = collision?.index ?? programCommands.length - 1;
   renderProgramSequence(-1, failedIndex);
   feedback2.textContent = collision
-    ? `Ukaz ${failedIndex + 1} (naprej): RAVI je zadel v ${collision.obstruction}.`
+    ? `Ukaz ${failedIndex + 1} (naprej): RAVI je trčil v ${collision.obstruction}.`
     : `Po ukazu ${failedIndex + 1} se program konča. RAVI še ni na cilju.`;
 
   const hints = [
