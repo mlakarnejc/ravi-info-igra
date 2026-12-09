@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>RAVI – Informativni dan</title>
   <link rel="icon" type="image/svg+xml" href="assets/images/favicon.svg">
-  <link rel="stylesheet" href="css/style.css?v=20261209">
+  <link rel="stylesheet" href="css/style.css?v=20261209-2">
 </head>
 <body>
   <main id="unsupportedViewport" class="viewport-alternative" hidden>
@@ -362,15 +362,15 @@
           <div class="task-number">MODUL 2</div>
           <h2>Programiraj RAVI-ja</h2>
           <p class="task-goal"><strong>CILJ:</strong> Sestavi program, ki RAVI-ja varno pripelje do cilja.</p>
-          <p class="task-quick-hint"><strong>TIPKE:</strong> ↑ naprej | ↶ levo | ↷ desno | ENTER zaženi</p>
+          <p class="task-quick-hint"><strong>TIPKE:</strong> ↑ korak · ← → obrat · Enter zaženi</p>
 
           <div class="program-game-layout unified-game-surface">
             <div id="task2StartOverlay" class="task-start-overlay catch-overlay-instructions">
         <span class="task-start-kicker">KAKO IGRAŠ</span>
         <div class="start-instruction-list">
-          <span><b>↑</b> naprej | <b>↶</b> levo | <b>↷</b> desno</span>
-          <span><b>ENTER</b> zaženi program</span>
-          <span>Pripelji RAVI-ja do <b>cilja</b></span>
+          <span><b>↑</b> naredi korak naprej v trenutni smeri</span>
+          <span><b>←</b> in <b>→</b> obrneta RAVI-ja na mestu</span>
+          <span><b>Enter</b> zažene program, <b>Backspace</b> izbriše zadnji ukaz</span>
         </div>
         <button id="startTask2Game" class="primary-btn" type="button">ZAČNI</button>
       </div>
@@ -431,13 +431,13 @@
           <div class="task-number">MODUL 3</div>
           <h2>Popravi spletno stran</h2>
           <p class="task-goal"><strong>CILJ:</strong> S pravimi HTML oznakami popravi vseh 6 delov spletne strani.</p>
-          <p class="task-quick-hint"><strong>MIŠKA:</strong> povleci HTML oznake na prava mesta</p>
+          <p class="task-quick-hint"><strong>MIŠKA:</strong> povleci oznako ali klikni oznako in mesto</p>
 
           <div class="html-repair-layout unified-game-surface">
             <div id="task3StartOverlay" class="task-start-overlay catch-overlay-instructions">
         <span class="task-start-kicker">KAKO IGRAŠ</span>
         <div class="start-instruction-list">
-          <span>Povleci HTML oznake na prava mesta</span>
+          <span>Povleci oznako na pravo mesto ali klikni oznako in nato mesto na strani</span>
           <span>Popravi vseh <b>6 delov strani</b></span>
           <span>Nekaterih oznak v orodjarni <b>ne potrebuješ</b></span>
         </div>
@@ -807,7 +807,7 @@
           <div class="task-number">MODUL 6</div>
           <h2>Varnostni skener</h2>
           <p class="task-goal"><strong>CILJ:</strong> Pravilno razvrsti vseh 6 sporočil med varna in sumljiva.</p>
-          <p class="task-quick-hint"><strong>TIPKE:</strong> ← sumljivo | → varno</p>
+          <p class="task-quick-hint"><strong>IZBERI:</strong> klik ali ← sumljivo · → varno</p>
 
           <div class="security-hud">
             <span>PREGLEDANO: <strong id="securityProgress">0 / 6</strong></span>
@@ -819,17 +819,17 @@
         <span class="task-start-kicker">KAKO IGRAŠ</span>
         <div class="start-instruction-list">
           <span>Preberi sporočilo in poišči sumljive znake</span>
-          <span><b>←</b> SUMLJIVO | <b>→</b> VARNO</span>
+          <span>Klikni izbrano stran ali pritisni <b>←</b> za sumljivo in <b>→</b> za varno</span>
           <span>Razvrsti vseh <b>6 sporočil</b></span>
         </div>
         <button id="startTask6Game" class="primary-btn" type="button">ZAČNI</button>
       </div>
 
-            <div class="security-lane lane-danger">
+            <button type="button" class="security-lane lane-danger" id="securityDangerBtn">
               <span>←</span>
               <strong>SUMLJIVO</strong>
               <small>KARANTENA</small>
-            </div>
+            </button>
 
             <div class="security-card-stage">
               <article id="securityMessageCard" class="security-message-card">
@@ -845,14 +845,14 @@
                 <div id="securityExtra" class="security-extra"></div>
               </article>
 
-              <div id="securityReason" class="security-reason hidden"></div>
+              <div id="securityReason" class="security-reason hidden" aria-live="polite"></div>
             </div>
 
-            <div class="security-lane lane-safe">
+            <button type="button" class="security-lane lane-safe" id="securitySafeBtn">
               <span>→</span>
               <strong>VARNO</strong>
               <small>SPUSTI NAPREJ</small>
-            </div>
+            </button>
           </div>
 
           <div class="task-actions">
@@ -965,7 +965,7 @@
             <p class="eyebrow">MODUL 8 // MACHINE LEARNING LAB</p>
             <h2>NAUČI RAVI-JA</h2>
             <p class="task-goal"><strong>CILJ:</strong> Nauči RAVI-ja razlikovati med mačkami in psi ter izboljšaj njegov model.</p>
-            <p class="task-quick-hint"><strong>MIŠKA:</strong> povleci primere | nato klikni izbrano možnost</p>
+            <p class="task-quick-hint"><strong>MIŠKA:</strong> povleci ali klikni primer in nato skupino</p>
           </div>
           <div class="ml-stage-indicator">
             <span>FAZA</span>
@@ -1000,7 +1000,7 @@
             <div id="task8StartOverlay" class="task-start-overlay catch-overlay-instructions">
         <span class="task-start-kicker">KAKO IGRAŠ</span>
         <div class="start-instruction-list">
-          <span>Razvrsti primere na <b>MAČKE</b> in <b>PSE</b></span>
+          <span>Povleci primer v skupino <b>MAČKA</b> ali <b>PES</b> ali klikni primer in nato skupino</span>
           <span>Opazuj, kako se model <b>uči</b></span>
           <span>Ko se zmoti, izberi podatke, ki ga najbolje <b>izboljšajo</b></span>
         </div>
@@ -1015,7 +1015,7 @@
             <div id="mlTrainingPhase" class="ml-phase active">
               <div class="ml-instruction">
                 <strong>1. RAZVRSTI PODATKE</strong>
-                <span>Povleci vseh 8 primerov v pravilno skupino.</span>
+                <span>Povleci primer ali klikni primer in nato skupino.</span>
               </div>
 
               <div id="mlSampleAnalysis" class="ml-sample-analysis hidden">
@@ -1031,16 +1031,16 @@
                 </div>
 
                 <div class="ml-dropzones">
-                  <div class="ml-dropzone cat-zone" data-class="cat">
-                    <div class="ml-zone-icon">◉</div>
+                  <button type="button" class="ml-dropzone cat-zone" data-class="cat">
+                    <span class="ml-zone-icon">◉</span>
                     <strong>MAČKA</strong>
                     <span id="mlCatCount">0 primerov</span>
-                  </div>
-                  <div class="ml-dropzone dog-zone" data-class="dog">
-                    <div class="ml-zone-icon">◆</div>
+                  </button>
+                  <button type="button" class="ml-dropzone dog-zone" data-class="dog">
+                    <span class="ml-zone-icon">◆</span>
                     <strong>PES</strong>
                     <span id="mlDogCount">0 primerov</span>
-                  </div>
+                  </button>
                 </div>
               </div>
             </div>
@@ -1396,6 +1396,6 @@
     <button type="button" id="testLeaderboardBtn">LESTVICA</button>
   </div>
 
-  <script src="js/app.js?v=20261209"></script>
+  <script src="js/app.js?v=20261209-2"></script>
 </body>
 </html>
