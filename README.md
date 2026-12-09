@@ -19,6 +19,16 @@ Obiskovalec skozi 8 kratkih računalniških laboratorijev obnovi RAVI-ja:
 
 Po koncu se prikaže skupni čas in časi posameznih sob. Rezultat se lahko shrani na dnevno oziroma skupno lestvico. Obiskovalec lahko po želji vnese e-pošto in prejme PDF diplomo; e-poštni naslov se v leaderboard bazo ne shranjuje.
 
+## Podprta okna in naprave
+
+Za igranje potrebuješ tipkovnico, miško ali sledilno ploščico ter najmanj
+1199 × 650 CSS pik razpoložljivega prostora v brskalniku. Na manjšem oknu
+in napravah samo z zaslonom na dotik se prikažeta navodilo in javna lestvica
+za ogled brez vzdevka. Pri spremembi velikosti okna se igra vrne, ko je
+znova dovolj prostora. Med prikazom obvestila aktivni čas sobe še naprej
+teče. Lovilec in tekač počakata na ponovno vidljivost. Običajna pravila
+nedejavnosti veljajo tudi med prikazom obvestila.
+
 ## Arhitektura
 
 Frontend je brez build koraka:
@@ -92,6 +102,9 @@ Python zbirka vključuje tudi smoke teste namestitve. Za test Nginxa mora biti
 `nginx` v PATH ali pa nastavi `RAVI_NGINX` na njegovo izvršljivo datoteko.
 Za sistemski Chromium zaženi
 `CHROMIUM_PATH=/usr/bin/chromium node --test tests/room-lifecycle.test.cjs`.
+Preverjanje prikaza za nepodprte naprave in javne lestvice zaženi z
+`CHROMIUM_PATH=/usr/bin/chromium node --test tests/unsupported-viewport.test.cjs`.
+Za posnetke zaslona testa nastavi `RAVI_MOBILE_SCREENSHOTS` na ciljno mapo.
 
 Za celotno misijo v brskalniku z začasno bazo in nadomestkom SMTP zaženi:
 

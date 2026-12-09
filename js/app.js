@@ -2,6 +2,7 @@ const TEST_MODE = true;
 let mission = { test: false, submitting: false, submitted: false };
 let leaderboardRead;
 let leaderboardWrite;
+let desktopAvailable = true;
 
 const modules = [
   { name: 'Strojna in programska oprema', status: 'ready' },
@@ -601,8 +602,7 @@ function getLeaderboardPayload() {
   return { nickname: leaderboardNicknameInput?.value.trim() || '', ...getCompletedTiming() };
 }
 
-function renderLeaderboardRows(entries = []) {
-  const list = document.getElementById('leaderboardList');
+function renderLeaderboardRows(entries = [], list = document.getElementById('leaderboardList')) {
   if (!list) return;
 
   if (!entries.length) {
@@ -650,6 +650,12 @@ function setLeaderboardScope(scope) {
   }
 }
 
+async function fetchLeaderboard(scope, signal) {
+  const response = await fetch(`/inforavi/api/leaderboard?scope=${encodeURIComponent(scope)}`, { signal });
+  if (!response.ok) throw new Error('Lestvice trenutno ni mogoče doseči.');
+  return await response.json();
+}
+
 async function loadLeaderboard(scope = leaderboardScope) {
   setLeaderboardScope(scope);
   const list = document.getElementById('leaderboardList');
@@ -659,11 +665,7 @@ async function loadLeaderboard(scope = leaderboardScope) {
   const controller = new AbortController();
   leaderboardRead = controller;
   try {
-    const response = await fetch(`/inforavi/api/leaderboard?scope=${encodeURIComponent(leaderboardScope)}`, {
-      signal: controller.signal
-    });
-    if (!response.ok) throw new Error('Lestvice trenutno ni mogoče doseči.');
-    const data = await response.json();
+    const data = await fetchLeaderboard(leaderboardScope, controller.signal);
     if (!controller.signal.aborted) renderLeaderboardRows(data.top || []);
   } catch (error) {
     if (!controller.signal.aborted && list) {
@@ -975,7 +977,8 @@ function showScreen(id) {
     }
   }
   screens.forEach((screen) => screen.classList.toggle('active', screen.id === id));
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  document.getElementById('viewportMissionNotice').hidden = id === 'screenIntro';
+  if (desktopAvailable) window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 
@@ -1386,6 +1389,10 @@ function catchGameLoop(now) {
 
   const dt = Math.min((now - catchLastTime) / 1000, .035);
   catchLastTime = now;
+  if (!desktopAvailable) {
+    catchAnimationFrame = requestAnimationFrame(catchGameLoop);
+    return;
+  }
 
   const moveSpeed = 55;
   if (catchKeys.left) catchPlayerX -= moveSpeed * dt;
@@ -1495,6 +1502,7 @@ function finishCatchGame() {
 }
 
 function handleCatchKeyDown(event) {
+  if (!desktopAvailable) return;
   if (!catchRunning) return;
   if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') event.preventDefault();
   if (event.key === 'ArrowLeft') catchKeys.left = true;
@@ -1608,6 +1616,7 @@ function addProgramCommand(command) {
 }
 
 function handleProgramKey(event) {
+  if (!desktopAvailable) return;
   const screen = document.getElementById('screenTask2');
   if (!screen || !screen.classList.contains('active')) return;
   if (isTaskStartOverlayOpen(2)) return;
@@ -2856,6 +2865,7 @@ function finishSecurityGame() {
 }
 
 function handleSecurityKey(event) {
+  if (!desktopAvailable) return;
   if (!document.getElementById('screenTask6')?.classList.contains('active')) return;
   if (isTaskStartOverlayOpen(6)) return;
   if (event.key === 'ArrowLeft') {
@@ -2996,6 +3006,7 @@ function runnerJump() {
 }
 
 function handleRunnerKeyDown(event) {
+  if (!desktopAvailable) return;
   if (!document.getElementById('screenTask7')?.classList.contains('active')) return;
   if (isTaskStartOverlayOpen(7)) return;
 
@@ -3060,6 +3071,10 @@ function runnerLoop(now) {
 
   const dt = Math.min((now - runnerState.lastTime) / 1000, 0.032);
   runnerState.lastTime = now;
+  if (!desktopAvailable) {
+    runnerState.raf = requestAnimationFrame(runnerLoop);
+    return;
+  }
 
   const accel = 1050;
   const maxSpeed = 260;
@@ -3754,6 +3769,7 @@ function isTaskStartOverlayOpen(taskNumber) {
 }
 
 function handleStartOverlayEnter(event) {
+  if (!desktopAvailable) return;
   if (event.key !== 'Enter' || event.repeat) return;
 
   const startButtons = [
@@ -3781,6 +3797,7 @@ function handleStartOverlayEnter(event) {
 
 
 function handleGlobalPrimaryEnter(event) {
+  if (!desktopAvailable) return;
   if (event.key !== 'Enter' || event.repeat || event.defaultPrevented) return;
 
   const activeScreen = document.querySelector('.screen.active');
@@ -3833,6 +3850,10 @@ function initTestRoomJump() {
   }
 
   document.addEventListener('pointerdown', (event) => {
+    if (!desktopAvailable) {
+      resetCornerClicks();
+      return;
+    }
     const inSecretCorner = event.clientX <= 42 && event.clientY <= 42;
 
     if (!inSecretCorner) {
@@ -4029,3 +4050,87 @@ syncRaviStageImages();
 
 document.getElementById('leaderboardTodayBtn')?.addEventListener('click', () => loadLeaderboard('today'));
 document.getElementById('leaderboardAllBtn')?.addEventListener('click', () => loadLeaderboard('all'));
+
+function initViewportAlternative() {
+  const shell = document.querySelector('.app-shell');
+  const alternative = document.getElementById('unsupportedViewport');
+  const intro = document.getElementById('viewportIntro');
+  const leaderboard = document.getElementById('viewportLeaderboard');
+  const list = document.getElementById('viewportLeaderboardList');
+  const openButton = document.getElementById('viewportOpenLeaderboard');
+  const scopeButtons = [...leaderboard.querySelectorAll('[data-viewport-scope]')];
+  const size = matchMedia('(min-width: 1199px) and (min-height: 650px)');
+  const coarsePointer = matchMedia('(any-pointer: coarse)');
+  const finePointer = matchMedia('(any-pointer: fine)');
+  const hover = matchMedia('(any-hover: hover)');
+  let read;
+  let previousFocus;
+
+  function closeLeaderboard() {
+    read?.abort();
+    leaderboard.hidden = true;
+    intro.hidden = false;
+  }
+
+  async function loadPublicLeaderboard(scope) {
+    read?.abort();
+    const controller = new AbortController();
+    read = controller;
+    scopeButtons.forEach((button) => {
+      button.setAttribute('aria-pressed', String(button.dataset.viewportScope === scope));
+    });
+    list.innerHTML = '<div class="leaderboard-empty">NALAGAM LESTVICO ...</div>';
+    try {
+      const data = await fetchLeaderboard(scope, controller.signal);
+      if (!controller.signal.aborted) renderLeaderboardRows(data.top || [], list);
+    } catch {
+      if (!controller.signal.aborted) list.innerHTML = '<div class="leaderboard-empty">Lestvice trenutno ni mogoče doseči.</div>';
+    }
+  }
+
+  function updateViewport() {
+    const touchOnly = (navigator.maxTouchPoints > 0 || coarsePointer.matches) &&
+      !(finePointer.matches && hover.matches);
+    const supported = size.matches && !touchOnly;
+    if (supported === desktopAvailable) return;
+
+    if (!supported) previousFocus = document.activeElement;
+    desktopAvailable = supported;
+    document.body.classList.toggle('viewport-unsupported', !supported);
+    alternative.hidden = supported;
+    window.scrollTo(0, 0);
+
+    if (supported) {
+      closeLeaderboard();
+      if (previousFocus?.getClientRects().length) previousFocus.focus({ preventScroll: true });
+      else shell.focus({ preventScroll: true });
+      previousFocus = null;
+      return;
+    }
+
+    resetTestToolbar?.();
+    catchKeys.left = catchKeys.right = runnerState.left = runnerState.right = false;
+    if (previousFocus !== document.body) {
+      document.getElementById('viewportTitle').focus({ preventScroll: true });
+    }
+  }
+
+  openButton.addEventListener('click', () => {
+    intro.hidden = true;
+    leaderboard.hidden = false;
+    document.getElementById('viewportLeaderboardTitle').focus();
+    loadPublicLeaderboard('today');
+  });
+  document.getElementById('viewportLeaderboardBack').addEventListener('click', () => {
+    closeLeaderboard();
+    openButton.focus();
+  });
+  scopeButtons.forEach((button) => {
+    button.addEventListener('click', () => loadPublicLeaderboard(button.dataset.viewportScope));
+  });
+
+  [size, coarsePointer, finePointer, hover].forEach((query) => query.addEventListener('change', updateViewport));
+  updateViewport();
+}
+
+initViewportAlternative();
