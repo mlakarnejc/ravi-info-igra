@@ -2682,7 +2682,7 @@ const securityMessages = [
     body: 'Potrdite geslo takoj, sicer bo vaš šolski račun trajno izbrisan.',
     extra: 'POTRDI GESLO → srednja-sola-ravne.support/login',
     safe: false,
-    reason: 'Naslov se konča na .support; zahteva po geslu in kratek rok sta znaka prevare.'
+    reason: 'Naslov se konča na .support. Kratek rok in zahteva po geslu sta znaka prevare.'
   },
   {
     sender: 'Knjižnica <knjiznica@srednjasolaravne.si>',
