@@ -424,7 +424,7 @@ test('room 3 shows the finished page for three untimed seconds and cancels recov
   assert.equal(await activeScreen(), 'screenStory');
 });
 
-for (const [width, height] of [[1920,1080], [1600,900], [1366,768], [1280,720], [1280,650]]) {
+for (const [width, height] of [[1920,1080], [1600,900], [1366,768], [1280,720], [1280,650], [1199,650]]) {
   test(`desktop mission fits ${width}×${height}`, { timeout: 90000 }, async () => {
     await page.setViewportSize({ width, height });
     const screenshotDir = [650,768].includes(height) && process.env.RAVI_VIEWPORT_SCREENSHOTS;

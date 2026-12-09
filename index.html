@@ -5,10 +5,43 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>RAVI – Informativni dan</title>
   <link rel="icon" type="image/svg+xml" href="assets/images/favicon.svg">
-  <link rel="stylesheet" href="css/style.css?v=20261208">
+  <link rel="stylesheet" href="css/style.css?v=20261209">
 </head>
 <body>
-  <main class="app-shell">
+  <main id="unsupportedViewport" class="viewport-alternative" hidden>
+    <header class="viewport-brand">
+      <img src="assets/images/Logo.png" alt="Logotip Srednje šole Ravne">
+      <span>RAVI // INFO MISIJA</span>
+    </header>
+    <p id="viewportMissionNotice" class="viewport-notice" role="status" hidden>
+      Za nadaljevanje misije povečaj okno brskalnika in uporabi miško ali sledilno ploščico.
+      Če čas sobe teče, se še naprej šteje.
+    </p>
+    <section id="viewportIntro" class="viewport-panel viewport-intro" aria-labelledby="viewportTitle">
+      <div class="viewport-art">
+        <img src="assets/ravi/ravi-9.webp" alt="Popolnoma obnovljen RAVI">
+      </div>
+      <div class="viewport-copy">
+        <h1 id="viewportTitle" tabindex="-1">IGRAJ ME NA RAČUNALNIKU!</h1>
+        <p>»Živjo, jaz sem RAVI! Za mojo obnovo potrebuješ računalnik, tipkovnico in miško.«</p>
+        <p><strong>8 laboratorijev. 8 izzivov. Ena pomembna misija.</strong></p>
+        <p>Odpri igro na računalniku in mi pomagaj obnoviti vse sisteme!</p>
+        <p class="viewport-address">inforavi.srednjasolaravne.si</p>
+        <button id="viewportOpenLeaderboard" class="viewport-primary" type="button">OGLEJ SI LESTVICO</button>
+      </div>
+    </section>
+    <section id="viewportLeaderboard" class="viewport-panel viewport-leaderboard" aria-labelledby="viewportLeaderboardTitle" hidden>
+      <h1 id="viewportLeaderboardTitle" tabindex="-1">LESTVICA</h1>
+      <div class="viewport-scopes" role="group" aria-label="Obdobje lestvice">
+        <button type="button" data-viewport-scope="today" aria-pressed="true">DANES</button>
+        <button type="button" data-viewport-scope="all" aria-pressed="false">VSI ČASI</button>
+      </div>
+      <div id="viewportLeaderboardList" class="leaderboard-list" aria-live="polite"></div>
+      <button id="viewportLeaderboardBack" type="button">NAZAJ</button>
+    </section>
+  </main>
+
+  <main class="app-shell" tabindex="-1">
     <header class="topbar">
       <div class="brand brand-with-logo">
         <img src="assets/images/Logo.png" alt="Logotip Srednje šole Ravne" class="school-logo">
@@ -1363,6 +1396,6 @@
     <button type="button" id="testLeaderboardBtn">LESTVICA</button>
   </div>
 
-  <script src="js/app.js?v=20261207"></script>
+  <script src="js/app.js?v=20261209"></script>
 </body>
 </html>
