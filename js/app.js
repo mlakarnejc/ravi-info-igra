@@ -32,9 +32,9 @@ const storyRooms = [
     title:'Računalnik potrebuje natančna navodila.',
     description:'Programiramo v jeziku Python ter se učimo pogojev, zank, seznamov in funkcij.',
     instructions:[
-      'S tipkami <b>↑ ↶ ↷</b> sestavi program',
-      '<b>↑</b> naprej · <b>↶</b> levo · <b>↷</b> desno',
-      '<b>ENTER</b> zažene program · pripelji RAVI-ja do cilja'
+      '<b>↑</b> naredi korak naprej v trenutni smeri',
+      '<b>←</b> in <b>→</b> obrneta RAVI-ja na mestu',
+      '<b>Enter</b> zažene program, <b>Backspace</b> izbriše zadnji ukaz'
     ],
     ravi:'»Tukaj ne smeva ugibati. Program naredi točno to, kar mu poveš.«'
   },
@@ -43,7 +43,7 @@ const storyRooms = [
     title:'Iz kode nastane splet.',
     description:'Izdelujemo spletne strani z jeziki HTML in CSS ter jim dodajamo interaktivnost.',
     instructions:[
-      'Povleci HTML oznake na prava mesta',
+      'Povleci oznako ali klikni oznako in nato njeno mesto na strani',
       'Popravi vseh <b>6 delov strani</b>',
       'V orodjarni so tudi oznake, ki jih <b>ne potrebuješ</b>'
     ],
@@ -77,7 +77,7 @@ const storyRooms = [
     description:'Učimo se varovanja podatkov, varnih gesel ter prepoznavanja spletnih prevar in napadov.',
     instructions:[
       'Preberi sporočilo in poišči sumljive znake',
-      '<b>←</b> SUMljivo · <b>→</b> VARNO',
+      'Klikni izbrano stran ali pritisni <b>←</b> za sumljivo in <b>→</b> za varno',
       'Razvrsti vseh <b>6 sporočil</b>'
     ],
     ravi:'»Varnostni sistem je strog. Ločiti morava varno od sumljivega.«'
@@ -98,7 +98,7 @@ const storyRooms = [
     title:'Umetna inteligenca se uči iz podatkov.',
     description:'Spoznamo, kako se modeli umetne inteligence učijo iz podatkov in kako izboljšujemo njihove rezultate.',
     instructions:[
-      'Razvrsti primere na <b>MAČKE</b> in <b>PSE</b>',
+      'Povleci primer ali klikni primer in nato njegovo skupino',
       'Opazuj, kako se model iz podatkov <b>uči</b>',
       'Ko se zmoti, izberi podatke, ki ga bodo najbolje <b>izboljšali</b>'
     ],
@@ -1246,9 +1246,9 @@ function checkTask1() {
 
 
 const catchItems = [
-  { label: 'CPU', icon: '🧠', good: true },
-  { label: 'RAM', icon: '▥', good: true },
-  { label: 'SSD', icon: '💾', good: true },
+  { label: 'CPU', icon: '🧠', good: true, purpose: 'izvaja ukaze programov' },
+  { label: 'RAM', icon: '▥', good: true, purpose: 'začasno hrani podatke, ki jih programi uporabljajo' },
+  { label: 'SSD', icon: '💾', good: true, purpose: 'shrani datoteke tudi po izklopu računalnika' },
   { label: 'MIŠKA', icon: '🖱️', good: true },
   { label: 'TIPKOVNICA', icon: '⌨️', good: true },
   { label: 'ZASLON', icon: '🖥️', good: true },
@@ -1376,6 +1376,7 @@ function spawnCatchItem() {
     speed: 150 + Math.random() * 65,
     good: item.good,
     label: item.label,
+    purpose: item.purpose,
     hit: false
   });
 }
@@ -1430,8 +1431,9 @@ function catchGameLoop(now) {
         setTechHudValue('hardware', 'CPU', `${36 + catchScoreValue * 4}%`);
         document.getElementById('taskFeedback').textContent = `Pravilno ✓ ${obj.label} | Še ${Math.max(0, catchTargetScore - catchScoreValue)} do cilja.`;
         document.getElementById('taskFeedback').className = 'feedback success';
-        document.getElementById('raviTaskText').textContent =
-          '»Moja oprema je razmetana po skladišču. Ujemi vse, kar dejansko spada k računalniku.«';
+        document.getElementById('raviTaskText').textContent = obj.purpose
+          ? `»${obj.label} ${obj.purpose}.«`
+          : '»Moja oprema je razmetana po skladišču. Ujemi vse, kar dejansko spada k računalniku.«';
 
         if (catchScoreValue >= catchTargetScore) {
           finishCatchGame();
@@ -1551,17 +1553,21 @@ function renderProgramBoard() {
   }
 }
 
-function renderProgramSequence(activeIndex = -1) {
+function renderProgramSequence(activeIndex = -1, failedIndex = -1) {
   const container = document.getElementById('programSequence');
   if (!container) return;
   container.innerHTML = '';
 
-  const labels = { F: '↑', L: '↶', R: '↷' };
+  const labels = { F: '↑ Naprej', L: '↶ Obrat levo', R: '↷ Obrat desno' };
   programCommands.forEach((command, index) => {
     const item = document.createElement('span');
     item.className = 'program-command';
     if (index === activeIndex) item.classList.add('running');
-    item.textContent = labels[command];
+    if (index === failedIndex) {
+      item.classList.add('failed');
+      item.setAttribute('aria-label', `Ukaz ${index + 1}: ${labels[command]} (konec neuspešnega izvajanja)`);
+    }
+    item.textContent = `${index + 1}. ${labels[command]}`;
     container.appendChild(item);
   });
 
@@ -1611,6 +1617,9 @@ function addProgramCommand(command) {
     return;
   }
 
+  if (document.querySelector('#programSequence .failed')) {
+    document.getElementById('task2Feedback').textContent = '';
+  }
   programCommands.push(command);
   renderProgramSequence();
 }
@@ -1630,6 +1639,9 @@ function handleProgramKey(event) {
   if (event.key === 'ArrowLeft') addProgramCommand('L');
   if (event.key === 'ArrowRight') addProgramCommand('R');
   if (event.key === 'Backspace') {
+    if (document.querySelector('#programSequence .failed')) {
+      document.getElementById('task2Feedback').textContent = '';
+    }
     programCommands.pop();
     renderProgramSequence();
   }
@@ -1658,11 +1670,13 @@ function nextProgramPosition(robot, command) {
   const v = vectors[next.dir];
   const tx = next.x + v.x;
   const ty = next.y + v.y;
-  const blocked =
-    tx < 0 || ty < 0 || tx >= programGridSize || ty >= programGridSize ||
-    programObstacles.has(`${tx},${ty}`);
+  if (tx < 0 || ty < 0 || tx >= programGridSize || ty >= programGridSize) {
+    return { robot: next, valid: false, obstruction: 'rob mreže' };
+  }
 
-  if (blocked) return { robot: next, valid: false };
+  if (programObstacles.has(`${tx},${ty}`)) {
+    return { robot: next, valid: false, obstruction: 'oviro' };
+  }
 
   next.x = tx;
   next.y = ty;
@@ -1692,14 +1706,14 @@ async function runProgramGame() {
   programRobot = { ...programStart };
   renderProgramBoard();
 
-  let crashed = false;
+  let collision = null;
 
   for (let i = 0; i < programCommands.length; i += 1) {
     renderProgramSequence(i);
     const result = nextProgramPosition(programRobot, programCommands[i]);
 
     if (!result.valid) {
-      crashed = true;
+      collision = { index: i, obstruction: result.obstruction };
       const robotEl = document.getElementById('programRobot');
       if (robotEl) robotEl.classList.add('bump');
       await sleepProgram(320);
@@ -1717,7 +1731,7 @@ async function runProgramGame() {
 
   const reachedGoal = programRobot.x === programGoal.x && programRobot.y === programGoal.y;
 
-  if (reachedGoal && !crashed) {
+  if (reachedGoal && !collision) {
     modules[1].status = 'complete';
     modules[2].status = 'ready';
     completed = Math.max(completed, 2);
@@ -1741,26 +1755,25 @@ async function runProgramGame() {
 
   feedback2.className = 'feedback error';
 
-  if (crashed && programAttempts === 1) {
-    feedback2.textContent = 'RAVI je trčil v oviro. Popravi zaporedje ukazov.';
-    ravi2.textContent = '»Nekaj v zaporedju ukazov me je poslalo v napačno smer.«';
-  } else if (programAttempts === 1) {
-    feedback2.textContent = 'RAVI ni prišel do cilja. Popravi zaporedje.';
-    ravi2.textContent = '»Nekaj v zaporedju ukazov me je poslalo v napačno smer.«';
-  } else if (programAttempts === 2) {
-    feedback2.textContent = 'Namig: RAVI začne obrnjen navzgor. Premisli, kdaj mora prvič spremeniti smer.';
-    ravi2.textContent = '»Nekaj v zaporedju ukazov me je poslalo v napačno smer.«';
-  } else if (programAttempts === 3) {
-    feedback2.textContent = 'Močnejši namig: po začetnem premiku mora RAVI precej hitro zaviti desno.';
-    ravi2.textContent = '»Nekaj v zaporedju ukazov me je poslalo v napačno smer.«';
-  } else if (programAttempts === 4) {
-    feedback2.textContent = 'Še en namig: preveri predvsem prvi del programa in smer prvega zavoja.';
-    ravi2.textContent = '»Nekaj v zaporedju ukazov me je poslalo v napačno smer.«';
-  } else {
+  const failedIndex = collision?.index ?? programCommands.length - 1;
+  renderProgramSequence(-1, failedIndex);
+  feedback2.textContent = collision
+    ? `Ukaz ${failedIndex + 1} (naprej): RAVI je zadel v ${collision.obstruction}.`
+    : `Po ukazu ${failedIndex + 1} se program konča. RAVI še ni na cilju.`;
+
+  const hints = [
+    'Poglej, kam je obrnjen RAVI, preden naredi korak naprej.',
+    'Začnem obrnjen navzgor. Kdaj moram prvič spremeniti smer?',
+    'Po prvem koraku moram kmalu zaviti desno.',
+    'Preveri začetek programa in smer prvega obrata.'
+  ];
+  if (programAttempts >= 5) {
     programCommands = [...programSolution];
     renderProgramSequence();
-    feedback2.textContent = 'RAVI pomoč: po 5 neuspešnih poskusih sem pripravil pravilen program. Pritisni ENTER.';
-    ravi2.textContent = '»Tokrat me boš premikal s programom. Jaz bom samo ubogal ukaze.«';
+    feedback2.textContent = `Prejšnji program: ${feedback2.textContent}`;
+    ravi2.textContent = '»Pripravil sem pravilen program. Pritisni Enter.«';
+  } else {
+    ravi2.textContent = `»${hints[programAttempts - 1]}«`;
   }
 }
 
@@ -2289,7 +2302,7 @@ function renderDataRows() {
       feedback4.className = 'feedback success';
       document.getElementById('raviTask4Text').textContent = '»V tej množici podatkov poišči pravi zapis in ga izlušči s filtri.«';
     } else if (dataSortedByPoints && filtered.length === 3) {
-      feedback4.textContent = 'Razvrščeno ✓ Potrdi prvi zapis.';
+      feedback4.textContent = 'Med izbranimi dijaki je prvi tisti z največ točkami.';
       feedback4.className = 'feedback success';
       document.getElementById('raviTask4Text').textContent = '»V tej množici podatkov poišči pravi zapis in ga izlušči s filtri.«';
     } else {
@@ -2554,9 +2567,9 @@ function chooseTopologyNode(targetId) {
 
   if (!linked) {
     topologyWrongAttempts += 1;
-    feedback5.textContent = `Med ${topologyNodes[topologyCurrent].label} in ${topologyNodes[targetId].label} ni neposredne povezave.`;
+    feedback5.textContent = `Neposredne povezave ni: ${topologyNodes[topologyCurrent].label} → ${topologyNodes[targetId].label}.`;
     feedback5.className = 'feedback error';
-    ravi5.textContent = '»Ta povezava obstaja, ampak paket po njej ne pride do mene.«';
+    ravi5.textContent = '»Paket lahko pošljem le do naprave, ki jo s trenutno povezuje črta.«';
 
     if (targetButton) {
       targetButton.classList.remove('wrong-hop');
@@ -2574,7 +2587,7 @@ function chooseTopologyNode(targetId) {
 
   if (targetId !== expected) {
     topologyWrongAttempts += 1;
-    feedback5.textContent = `${topologyNodes[targetId].label} je povezan, vendar paket po tej poti ne pride pravilno do cilja.`;
+    feedback5.textContent = `${topologyNodes[targetId].label} je v napačni smeri. Paket se vrne.`;
     feedback5.className = 'feedback error';
 
     if (targetButton) {
@@ -2582,9 +2595,7 @@ function chooseTopologyNode(targetId) {
       scheduleGameplayWork(() => targetButton.classList.remove('wrong-hop'), 500);
     }
 
-    if (topologyWrongAttempts === 1) {
-      ravi5.textContent = '»Ta povezava obstaja, ampak paket po njej ne pride do mene.«';
-    }
+    ravi5.textContent = '»Črta kaže povezavo, a ta naprava ni naslednji korak na poti do mene.«';
 
     applyTopologyHint();
     return;
@@ -2622,25 +2633,12 @@ function chooseTopologyNode(targetId) {
 
 function applyTopologyHint() {
   const feedback5 = document.getElementById('task5Feedback');
-  const ravi5 = document.getElementById('raviTask5Text');
   const expected = correctTopologyRoute[topologyStage + 1];
-
-  if (topologyWrongAttempts === 2) {
-    if (topologyStage === 0) {
-      ravi5.textContent = '»Ta povezava obstaja, ampak paket po njej ne pride do mene.«';
-    } else if (topologyStage === 1) {
-      ravi5.textContent = '»Ta povezava obstaja, ampak paket po njej ne pride do mene.«';
-    } else if (topologyStage === 2) {
-      ravi5.textContent = '»Ta povezava obstaja, ampak paket po njej ne pride do mene.«';
-    } else {
-      ravi5.textContent = '»Ta povezava obstaja, ampak paket po njej ne pride do mene.«';
-    }
-  }
 
   if (topologyWrongAttempts >= 4 && expected) {
     const hintNode = document.querySelector(`.topology-node[data-node="${expected}"]`);
     if (hintNode) hintNode.classList.add('hint-next');
-    feedback5.textContent += ' RAVI je označil verjetno naslednjo napravo.';
+    feedback5.textContent += ' RAVI je označil naslednjo napravo.';
   }
 }
 
@@ -2676,7 +2674,7 @@ const securityMessages = [
     body: 'Zaznali smo novo prijavo v vaš račun. Če ste bili to vi, ni potrebno storiti ničesar.',
     extra: 'facebook.com/security',
     safe: true,
-    reason: 'Uradna Facebook domena, brez zahteve po geslu ali občutljivih podatkih.'
+    reason: 'Pošiljatelj in povezava uporabljata facebook.com. Sporočilo ne zahteva gesla.'
   },
   {
     sender: 'Šolski administrator <admin@srednja-sola-ravne.support>',
@@ -2684,7 +2682,7 @@ const securityMessages = [
     body: 'Potrdite geslo takoj, sicer bo vaš šolski račun trajno izbrisan.',
     extra: 'POTRDI GESLO → srednja-sola-ravne.support/login',
     safe: false,
-    reason: 'Lažna domena, časovni pritisk in zahteva po geslu so klasični znaki phishinga.'
+    reason: 'Naslov se konča na .support; zahteva po geslu in kratek rok sta znaka prevare.'
   },
   {
     sender: 'Knjižnica <knjiznica@srednjasolaravne.si>',
@@ -2692,7 +2690,7 @@ const securityMessages = [
     body: 'Prosimo, da izposojeno knjigo vrnete do petka. Če ste jo že vrnili, sporočilo prezrite.',
     extra: 'Brez povezav in brez zahtev po osebnih podatkih.',
     safe: true,
-    reason: 'Šolska domena in običajno informativno sporočilo brez občutljivih zahtev.'
+    reason: 'Naslov se konča na srednjasolaravne.si, opomnik ne zahteva podatkov.'
   },
   {
     sender: 'NAGRADA <winner@free-gift-now.biz>',
@@ -2700,7 +2698,7 @@ const securityMessages = [
     body: 'Za prevzem nagrade vnesite podatke kartice. Ponudba velja samo še 10 minut!',
     extra: 'PREVZEMI → free-gift-now.biz/claim',
     safe: false,
-    reason: 'Neverjetna nagrada, sumljiva domena, časovni pritisk in zahteva po podatkih kartice.'
+    reason: 'Za domnevno nagrado zahtevajo podatke kartice in te priganjajo.'
   },
   {
     sender: 'Google <no-reply@accounts.google.com>',
@@ -2708,7 +2706,7 @@ const securityMessages = [
     body: 'Geslo za vaš račun je bilo spremenjeno. Če ste to storili vi, lahko sporočilo prezrete.',
     extra: 'accounts.google.com',
     safe: true,
-    reason: 'Uradna domena in tipično varnostno obvestilo brez zahteve po pošiljanju gesla.'
+    reason: 'Naslov uporablja accounts.google.com, obvestilo ne zahteva gesla.'
   },
   {
     sender: 'Microsoft <security@mikrosoft.com>',
@@ -2716,7 +2714,7 @@ const securityMessages = [
     body: 'Zaradi varnostnega pregleda prosimo, da preverite aktivnost v svojem računu.',
     extra: 'https://mikrosoft.com/account/security',
     safe: false,
-    reason: 'Skoraj vse izgleda pravilno, vendar je domena napačna: MIKROSOFT namesto MICROSOFT. Ena sama napačna črka je lahko znak prevare.'
+    reason: 'V naslovu piše mikrosoft.com s k. Prava domena je microsoft.com s c.'
   }
 ];
 
@@ -2883,11 +2881,15 @@ function initSecurityScanner() {
 
   if (danger && danger.dataset.bound !== '1') {
     danger.dataset.bound = '1';
-    danger.addEventListener('click', () => classifySecurityMessage('danger'));
+    danger.addEventListener('click', () => {
+      if (!isTaskStartOverlayOpen(6)) classifySecurityMessage('danger');
+    });
   }
   if (safe && safe.dataset.bound !== '1') {
     safe.dataset.bound = '1';
-    safe.addEventListener('click', () => classifySecurityMessage('safe'));
+    safe.addEventListener('click', () => {
+      if (!isTaskStartOverlayOpen(6)) classifySecurityMessage('safe');
+    });
   }
 }
 
@@ -2907,10 +2909,21 @@ const runnerPlatforms = [
 ];
 
 const runnerHazards = [
-  { x:535, w:64, h:44 },
-  { x:1030, w:76, h:58 },
-  { x:2050, w:90, h:190 }
+  {
+    x:535, w:64, h:44,
+    hint:'Približaj se prvi oviri, nato tik pred njo pritisni preslednico in drži →.'
+  },
+  {
+    x:1030, w:76, h:58,
+    hint:'Pred drugo oviro najprej pristani. Skoči tik pred njo in med skokom drži →.'
+  },
+  {
+    x:2050, w:90, h:190,
+    hint:'Pred visoko oviro skoči z višje ploščadi. Med skokom drži →.'
+  }
 ];
+
+const runnerObstacleHits = new Map();
 
 const runnerCodes = [
   { x:365, y:150, checkpoint:300 },
@@ -2966,6 +2979,7 @@ function resetRunnerGame() {
   runnerState.onGround = true;
   runnerState.collected = new Set();
   runnerState.hits = 0;
+  runnerObstacleHits.clear();
   runnerState.checkpoint = 80;
   runnerState.lastTime = 0;
   runnerState.invulnerableUntil = 0;
@@ -3030,7 +3044,7 @@ function handleRunnerKeyUp(event) {
   if (event.key === 'ArrowRight' || event.key.toLowerCase() === 'd') runnerState.right = false;
 }
 
-function runnerHit(respawnX = null) {
+function runnerHit(respawnX = null, obstacle = null) {
   runnerState.hits += 1;
   runnerState.invulnerableUntil = performance.now() + 450;
   runnerState.x = respawnX ?? runnerState.checkpoint;
@@ -3043,7 +3057,13 @@ function runnerHit(respawnX = null) {
   scheduleGameplayWork(() => player?.classList.remove('hit'), 500);
 
   document.getElementById('task7Feedback').textContent = 'BUG! RAVI se je vrnil na zadnjo varno točko.';
-  document.getElementById('raviTask7Text').textContent = '»Ups. Ta pot se ni končala najbolje.«';
+  let message = 'Ups. Ta pot se ni končala najbolje.';
+  if (obstacle) {
+    const attempts = (runnerObstacleHits.get(obstacle) ?? 0) + 1;
+    runnerObstacleHits.set(obstacle, attempts);
+    if (attempts >= 2) message = obstacle.hint;
+  }
+  document.getElementById('raviTask7Text').textContent = `»${message}«`;
   document.getElementById('task7Feedback').className = 'feedback error';
   updateRunnerHud();
 }
@@ -3163,7 +3183,7 @@ function runnerLoop(now) {
       playerBottom < hazardTop;
 
     if (overlaps && !(isFinalWall && runnerState.firewallOpen)) {
-      runnerHit(isFinalWall ? 1575 : null);
+      runnerHit(isFinalWall ? 1575 : null, hazard);
       break;
     }
   }
@@ -3274,6 +3294,14 @@ const mlTrainingItems = [
 let mlPlaced = new Map();
 let mlStage = 0;
 let mlBusy = false;
+let mlSelectedItem = null;
+
+function selectMLItem(itemId) {
+  mlSelectedItem = itemId;
+  document.querySelectorAll('.ml-training-card').forEach((card) => {
+    card.setAttribute('aria-pressed', String(card.dataset.id === itemId));
+  });
+}
 
 function setMLPhase(id) {
   document.querySelectorAll('#screenTask8 .ml-phase').forEach((phase) => {
@@ -3315,6 +3343,7 @@ function renderMLTrainingCards() {
     card.type = 'button';
     card.className = 'ml-training-card';
     card.draggable = true;
+    card.setAttribute('aria-pressed', 'false');
     card.dataset.id = item.id;
     card.dataset.type = item.type;
     card.innerHTML = `
@@ -3324,7 +3353,17 @@ function renderMLTrainingCards() {
       <small>TRAINING SAMPLE</small>
     `;
 
+    card.addEventListener('click', () => {
+      if (mlBusy || mlPlaced.has(item.id) || isTaskStartOverlayOpen(8)) return;
+      selectMLItem(mlSelectedItem === item.id ? null : item.id);
+    });
+
     card.addEventListener('dragstart', (event) => {
+      if (mlBusy || isTaskStartOverlayOpen(8)) {
+        event.preventDefault();
+        return;
+      }
+      selectMLItem(null);
       event.dataTransfer.setData('text/plain', item.id);
       card.classList.add('dragging');
     });
@@ -3349,6 +3388,7 @@ function placeMLItem(itemId, targetClass) {
   if (!card) return;
 
   mlBusy = true;
+  selectMLItem(null);
   const analysis = document.getElementById('mlSampleAnalysis');
   const analysisText = document.getElementById('mlSampleAnalysisText');
 
@@ -3381,6 +3421,7 @@ function placeMLItem(itemId, targetClass) {
     mlPlaced.set(itemId, targetClass);
     card.classList.add('placed', targetClass);
     card.draggable = false;
+    card.disabled = true;
     analysis.classList.add('correct');
     analysisText.textContent = 'PRIMER DODAN ✓';
 
@@ -3417,6 +3458,10 @@ function placeMLItem(itemId, targetClass) {
 
 function initMLDropzones() {
   document.querySelectorAll('.ml-dropzone').forEach((zone) => {
+    zone.addEventListener('click', () => {
+      if (mlSelectedItem && !isTaskStartOverlayOpen(8)) placeMLItem(mlSelectedItem, zone.dataset.class);
+    });
+
     zone.addEventListener('dragover', (event) => {
       event.preventDefault();
       zone.classList.add('drag-over');
@@ -3427,7 +3472,7 @@ function initMLDropzones() {
     zone.addEventListener('drop', (event) => {
       event.preventDefault();
       zone.classList.remove('drag-over');
-      placeMLItem(event.dataTransfer.getData('text/plain'), zone.dataset.class);
+      if (!isTaskStartOverlayOpen(8)) placeMLItem(event.dataTransfer.getData('text/plain'), zone.dataset.class);
     });
   });
 }
@@ -3700,6 +3745,7 @@ function resetTask8() {
   if (modules[7].status === 'complete') return;
 
   mlPlaced = new Map();
+  mlSelectedItem = null;
   mlStage = 0;
   mlBusy = false;
   updateMLStage(0);

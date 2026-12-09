@@ -600,3 +600,168 @@ for (const [width, height] of [[1920,1080], [1600,900], [1366,768], [1280,720], 
     await check('ten-row-leaderboard');
   });
 }
+for (const [width, height] of [[1199, 650], [1366, 768], [1920, 1080]]) {
+  test(`phase 2 feedback and interactions fit ${width}×${height}`, { timeout: 90000 }, async () => {
+    await page.setViewportSize({ width, height });
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 5000));
+    const directory = width === 1366 && process.env.RAVI_PHASE2_SCREENSHOTS;
+    if (directory) await mkdir(directory, { recursive: true });
+
+    async function check(name) {
+      const issues = await page.evaluate(({ width, height }) => {
+        const { scrollHeight, scrollWidth } = document.documentElement;
+        const outside = [];
+        if (scrollWidth > width || scrollHeight > height) outside.push(`${scrollWidth}×${scrollHeight}`);
+        const selectors = [
+          '.feedback', '.speech-box', '.program-command', '.security-reason', '.security-lane',
+          '.ml-training-card', '.ml-dropzone', '.start-instruction-list', '.task-actions button'
+        ].join(',');
+        for (const element of document.querySelectorAll('.screen.active :is(' + selectors + ')')) {
+          if (!element.getClientRects().length || getComputedStyle(element).visibility === 'hidden') continue;
+          const { left, top, right, bottom } = element.getBoundingClientRect();
+          if (left < -1 || top < -1 || right > width + 1 || bottom > height + 1) {
+            outside.push(element.id || element.className);
+          }
+        }
+        return outside;
+      }, { width, height });
+      assert.deepEqual(issues, [], name);
+      if (directory) {
+        await page.screenshot({ path: resolve(directory, `${name}.png`), animations: 'disabled' });
+      }
+    }
+
+    await openRoom(0, 'startCatchGame');
+    for (const [label, explanation] of [
+      ['CPU', /izvaja ukaze/], ['RAM', /začasno hrani/], ['SSD', /po izklopu/]
+    ]) {
+      await page.evaluate((label) => {
+        const item = catchItems.find((entry) => entry.label === label);
+        const el = document.createElement('div');
+        const player = document.getElementById('catchPlayer');
+        el.getBoundingClientRect = () => player.getBoundingClientRect();
+        player.parentElement.appendChild(el);
+        catchObjects.push({ ...item, el, y: 0, speed: 0 });
+      }, label);
+      await page.clock.runFor(35);
+      assert.match(await page.locator('#raviTaskText').textContent(), explanation);
+    }
+    await check('01-hardware-ssd');
+
+    await openRoom(1, 'startTask2Game');
+    for (const key of ['ArrowUp', 'ArrowUp', 'ArrowRight', 'ArrowLeft', 'Backspace', 'Backspace']) {
+      await page.keyboard.press(key);
+    }
+    for (let index = 0; index < 8; index += 1) await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('Enter');
+    await page.clock.runFor(750);
+    const failed = page.locator('#programSequence .failed');
+    assert.equal(await failed.textContent(), '2. ↑ Naprej');
+    assert.match(await page.locator('#task2Feedback').textContent(), /Ukaz 2.*oviro/);
+    await check('02-program-collision');
+    await page.keyboard.press('Enter');
+    await page.clock.runFor(750);
+    assert.match(await page.locator('#raviTask2Text').textContent(), /Začnem obrnjen navzgor/);
+    await click('clearProgramGame');
+    for (const key of ['ArrowLeft', 'ArrowUp', 'Enter']) await page.keyboard.press(key);
+    await page.clock.runFor(750);
+    assert.match(await page.locator('#task2Feedback').textContent(), /Ukaz 2.*rob mreže/);
+    await click('clearProgramGame');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Enter');
+    await page.clock.runFor(400);
+    assert.match(await page.locator('#task2Feedback').textContent(), /Po ukazu 1.*še ni na cilju/);
+    await page.keyboard.press('Enter');
+    await page.clock.runFor(400);
+    assert.equal(await failed.count(), 0);
+    assert.equal(await page.locator('#programSequence .program-command').count(), 10);
+    assert.match(await page.locator('#raviTask2Text').textContent(), /Pripravil sem pravilen program/);
+    await click('restartTask2');
+    assert.equal(await page.locator('#programSequence .program-command').count(), 0);
+
+    await page.evaluate(() => openModule(2));
+    await check('03-web-instructions');
+    await click('startTask3Game');
+    await page.locator('.html-tag[data-tag="nav"]').dragTo(page.locator('.zone-nav'));
+    await page.locator('.zone-nav.fixed').waitFor();
+    await page.locator('.html-tag[data-tag="h1"]').click();
+    await page.locator('.zone-title').click();
+    await page.locator('.zone-title.fixed').waitFor();
+
+    await openRoom(3, 'startTask4Game');
+    await page.locator('#filterSpol').selectOption('M');
+    await page.locator('#filterProgram').selectOption('Računalništvo');
+    await page.locator('#filterLetnik').selectOption('3.');
+    await page.locator('#sortPointsBtn').click();
+    assert.match(await page.locator('#task4Feedback').textContent(), /prvi tisti z največ točkami/);
+    await check('04-data-sorted');
+
+    await openRoom(4, 'startTask5Game');
+    const networkFeedback = page.locator('#task5Feedback');
+    await page.locator('.topology-node[data-node="phone"]').click();
+    assert.match(await networkFeedback.textContent(), /Neposredne povezave ni/);
+    assert.match(await page.locator('#raviTask5Text').textContent(), /povezuje črta/);
+    await check('05-network-no-link');
+    await page.locator('.topology-node[data-node="switch"]').click();
+    assert.match(await networkFeedback.textContent(), /napačni smeri/);
+    assert.equal(await page.evaluate(() => topologyStage), 0);
+    await check('05-network-wrong-direction');
+
+    await openRoom(5, 'startTask6Game');
+    await page.evaluate(() => {
+      securityIndex = activeSecurityMessages.length - 1;
+      renderSecurityMessage();
+    });
+    await page.locator('#securitySafeBtn').click();
+    await page.locator('#securityDangerBtn').click();
+    await page.keyboard.press('ArrowLeft');
+    assert.deepEqual(await page.evaluate(() => [securityIndex, securityMistakes, securityLocked]), [5, 1, true]);
+    assert.match(await page.locator('#securityReason').textContent(), /mikrosoft\.com.*microsoft\.com/);
+    await check('06-security-domain-clue');
+    await page.clock.runFor(2800);
+    await page.locator('#securityDangerBtn').click();
+    assert.match(await page.locator('#securityReason').textContent(), /PRAVILNO/);
+    await click('resetTask6');
+    assert.deepEqual(await page.evaluate(() => [securityIndex, securityMistakes, securityLocked]), [0, 0, false]);
+    await page.locator('#securityReason').waitFor({ state: 'hidden' });
+
+    await openRoom(6, 'startTask7Game');
+    const hit = (hazard) => page.evaluate((index) => runnerHit(null, runnerHazards[index]), hazard);
+    await hit(0);
+    await hit(1);
+    assert.doesNotMatch(await page.locator('#raviTask7Text').textContent(), /preslednico/);
+    await hit(0);
+    assert.match(await page.locator('#raviTask7Text').textContent(), /tik pred njo pritisni preslednico/);
+    await check('07-runner-jump-hint');
+    await click('resetTask7');
+    await click('startTask7Game');
+    await hit(0);
+    assert.doesNotMatch(await page.locator('#raviTask7Text').textContent(), /preslednico/);
+
+    await openRoom(7, 'startTask8Game');
+    const cat = page.locator('.ml-training-card[data-id="cat1"]');
+    const catZone = page.locator('.ml-dropzone[data-class="cat"]');
+    const dogZone = page.locator('.ml-dropzone[data-class="dog"]');
+    await cat.click();
+    assert.equal(await cat.getAttribute('aria-pressed'), 'true');
+    await check('08-ai-selected-example');
+    await dogZone.click();
+    await page.clock.runFor(1090);
+    assert.equal(await page.locator('#mlTrainCount').textContent(), '0 / 8');
+    assert.equal(await cat.getAttribute('aria-pressed'), 'false');
+    await cat.click();
+    await catZone.click();
+    await page.clock.runFor(1090);
+    assert.equal(await page.locator('#mlTrainCount').textContent(), '1 / 8');
+    await page.locator('.ml-training-card[data-id="dog1"]').dragTo(dogZone);
+    await page.clock.runFor(1090);
+    assert.equal(await page.locator('#mlTrainCount').textContent(), '2 / 8');
+    await page.locator('.ml-training-card[data-id="cat2"]').click();
+    await click('backHub8');
+    await openRoom(7, 'startTask8Game');
+    assert.equal(await page.locator('.ml-training-card[aria-pressed="true"]').count(), 0);
+    await catZone.click();
+    await page.clock.runFor(1090);
+    assert.equal(await page.locator('#mlTrainCount').textContent(), '0 / 8');
+  });
+}
