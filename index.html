@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>RAVI – Informativni dan</title>
   <link rel="icon" type="image/svg+xml" href="assets/images/favicon.svg">
-  <link rel="stylesheet" href="css/style.css?v=20261209-2">
+  <link rel="stylesheet" href="css/style.css?v=20261210">
 </head>
 <body>
   <main id="unsupportedViewport" class="viewport-alternative" hidden>
@@ -962,7 +962,7 @@
         <div class="ml-ambient-orb orb-b"></div>
         <div class="ml-topline">
           <div>
-            <p class="eyebrow">MODUL 8 // MACHINE LEARNING LAB</p>
+            <p class="eyebrow">MODUL 8 // SIMULACIJA STROJNEGA UČENJA</p>
             <h2>NAUČI RAVI-JA</h2>
             <p class="task-goal"><strong>CILJ:</strong> Nauči RAVI-ja razlikovati med mačkami in psi ter izboljšaj njegov model.</p>
             <p class="task-quick-hint"><strong>MIŠKA:</strong> povleci ali klikni primer in nato skupino</p>
@@ -992,7 +992,7 @@
             <div class="ml-system-readout">
               <div><span>DATASET</span><b id="mlDatasetStatus">0 / 8</b></div>
               <div><span>MODEL</span><b id="mlModelStatus">OFFLINE</b></div>
-              <div><span>ACCURACY</span><b id="mlAccuracyStatus">--</b></div>
+              <div><span>TOČNOST (PONAZORITEV)</span><b id="mlAccuracyStatus">--</b></div>
             </div>
           </aside>
 
@@ -1001,7 +1001,7 @@
         <span class="task-start-kicker">KAKO IGRAŠ</span>
         <div class="start-instruction-list">
           <span>Povleci primer v skupino <b>MAČKA</b> ali <b>PES</b> ali klikni primer in nato skupino</span>
-          <span>Opazuj, kako se model <b>uči</b></span>
+          <span>Opazuj simulacijo učenja. Odstotki so ponazoritev, ne meritve pravega modela.</span>
           <span>Ko se zmoti, izberi podatke, ki ga najbolje <b>izboljšajo</b></span>
         </div>
         <button id="startTask8Game" class="primary-btn" type="button">ZAČNI</button>
@@ -1091,14 +1091,14 @@
                 <div class="ml-prediction-panel">
                   <span>RAVI PREDICTION</span>
                   <strong id="mlPredictionText">PES</strong>
-                  <p id="mlPredictionSub">Model sklepa na podlagi trening podatkov.</p>
+                  <p id="mlPredictionSub">Napoved v simulaciji temelji na učnih primerih.</p>
                 </div>
               </div>
               <div id="mlErrorExplain" class="ml-error-explain hidden">
                 <div>
                   <span class="ml-error-kicker">MODEL ERROR // ANALIZA</span>
                   <strong>RAVI je črno mačko napačno prepoznal kot psa.</strong>
-                  <p>Model je pri učenju videl premalo raznolikih primerov. Zato se je oprl na napačne značilnosti, kot sta barva in velikost, namesto na pomembnejše razlike med mačko in psom.</p>
+                  <p>V simulaciji je bilo premalo različnih mačk in psov. Model se je zato preveč zanašal na barvo ali velikost.</p>
                 </div>
                 <div class="ml-test-actions">
                   <button id="mlContinueAfterError" class="primary-btn ml-error-action hidden" type="button" disabled hidden>POPRAVI MODEL</button>
@@ -1183,14 +1183,14 @@
                   <div class="ml-prediction-panel success">
                     <span>RAVI PREDICTION</span>
                     <strong>MAČKA ✓</strong>
-                    <p>Zanesljivost: 97 %</p>
+                    <p>Ponazorjena zanesljivost 97 %</p>
                   </div>
                 </div>
 
                 <div class="ml-final-insight">
                   <span>MODEL IMPROVED // CORRECT</span>
                   <strong>Boljši podatki so izboljšali model. ✓</strong>
-                  <p>Isti primer, ki ga je prej zamenjal za psa, je po učenju z bolj raznolikimi podatki pravilno razvrščen.</p>
+                  <p>Ko učni primeri zajamejo tudi velike, majhne, svetle in temne živali, se model lažje nauči, po čem se mačke razlikujejo od psov.</p>
                 </div>
               </div>
             </div>
@@ -1240,7 +1240,7 @@
         <h1 class="final-system-title">VSI SISTEMI AKTIVNI</h1>
         <div class="final-percent final-state-word">RAVI ONLINE</div>
 
-        <p class="final-lead">RAVI je obnovljen. Preizkusil si 8 področij računalništva, ki jih spoznavajo naši dijaki.</p>
+        <p class="final-lead">RAVI je v celoti obnovljen! Opravil si vseh osem laboratorijev s področij, ki jih poučujemo na Srednji šoli Ravne.<br>Pri nas se lahko naučiš ustvarjati igre, spletne strani, aplikacije in sisteme umetne inteligence. Se vidimo!</p>
 
         <div class="final-status-row" aria-label="Stanje sistema">
           <div><span>CORE</span><strong>ONLINE</strong></div>
@@ -1260,8 +1260,8 @@
         <div class="result-head">
           <div>
             <p class="eyebrow">RAVI // MISSION COMPLETE</p>
-            <h2>TVOJ REZULTAT</h2>
-            <p>Dokončal si vseh 8 modulov. Vpiši vzdevek in rezultat shrani na lestvico.</p>
+            <h2 id="missionResultTitle" tabindex="-1">TVOJ REZULTAT</h2>
+            <p>Dokončal si vseh osem laboratorijev. Če želiš, lahko svoj čas shraniš na lestvico.</p>
           </div>
           <div class="result-total">
             <span>SKUPNI ČAS</span>
@@ -1299,8 +1299,9 @@
         </div>
 
         <div class="final-next-wrap result-submit-wrap">
-          <button id="finalNextBtn" class="primary-btn final-next-btn" type="button" disabled>NA LESTVICO</button>
-          <small id="finalNextHint">Vpiši vzdevek, da svoj rezultat shraniš na lestvico.</small>
+          <button id="finalNextBtn" class="primary-btn final-next-btn" type="button" disabled>SHRANI REZULTAT</button>
+          <button id="finishWithoutScoreBtn" class="ghost-btn" type="button">ZAKLJUČI BREZ SHRANJEVANJA</button>
+          <small id="finalNextHint" aria-live="polite">Za objavo rezultata vpiši vzdevek.</small>
         </div>
       </div>
     </section>
@@ -1311,16 +1312,16 @@
           <div>
             <p class="eyebrow">RAVI // LEADERBOARD</p>
             <h2 id="leaderboardTitle">TOP 10 DANES</h2>
-            <p id="leaderboardSubtitle">Najboljši časi današnje RAVI INFO MISIJE.</p>
-            <div class="leaderboard-tabs" role="tablist" aria-label="Vrsta lestvice">
-              <button id="leaderboardTodayBtn" class="leaderboard-tab active" type="button">DANES</button>
-              <button id="leaderboardAllBtn" class="leaderboard-tab" type="button">VSI ČASI</button>
+            <p id="leaderboardSubtitle">Najboljši današnji čas za vsak vzdevek.</p>
+            <div class="leaderboard-tabs" role="group" aria-label="Obdobje lestvice">
+              <button id="leaderboardTodayBtn" class="leaderboard-tab active" type="button" aria-pressed="true">DANES</button>
+              <button id="leaderboardAllBtn" class="leaderboard-tab" type="button" aria-pressed="false">VSI ČASI</button>
             </div>
           </div>
           <div class="leaderboard-your-result">
             <span>TVOJ REZULTAT</span>
             <strong id="leaderboardOwnTime">--:--.-</strong>
-            <small id="leaderboardOwnRank">UVRSTITEV: --</small>
+            <small id="leaderboardOwnRank" aria-live="polite"></small>
             <small id="leaderboardCertificateStatus" class="leaderboard-certificate-status"></small>
           </div>
         </div>
@@ -1396,6 +1397,6 @@
     <button type="button" id="testLeaderboardBtn">LESTVICA</button>
   </div>
 
-  <script src="js/app.js?v=20261209-2"></script>
+  <script src="js/app.js?v=20261210"></script>
 </body>
 </html>

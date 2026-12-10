@@ -765,3 +765,159 @@ for (const [width, height] of [[1199, 650], [1366, 768], [1920, 1080]]) {
     assert.equal(await page.locator('#mlTrainCount').textContent(), '0 / 8');
   });
 }
+
+test('mission standings follow the selected list and highlight only the exact saved time', async () => {
+  const date = '2026-12-10';
+  const directory = process.env.RAVI_PHASE34_SCREENSHOTS;
+  if (directory) await mkdir(directory, { recursive: true });
+
+  await page.route('**/inforavi/api/leaderboard?*', (route) => {
+    const all = new URL(route.request().url()).searchParams.get('scope') === 'all';
+    return route.fulfill({ json: {
+      date, top: all
+        ? [{ nickname: 'NEO', total_ms: 10000 }, { nickname: 'RAVI', total_ms: 70000 }]
+        : [{ nickname: 'RAVI', total_ms: 72000 }, { nickname: 'TINA', total_ms: 80000 }]
+    } });
+  });
+  await page.route('**/inforavi/api/leaderboard', (route) => route.fulfill({ json: {
+    date, rank: 29, top: [
+      { nickname: 'RAVI', total_ms: 72000, is_current: true },
+      { nickname: 'TINA', total_ms: 80000 },
+    ]
+  } }));
+  await page.evaluate(() => {
+    completed = 8;
+    updateProgress();
+    showScreen('screenResult');
+    roomTiming.elapsed.fill(9000);
+    renderFinalTimingSummary();
+  });
+  await page.locator('#leaderboardNickname').fill('ravi');
+  await page.locator('#finalNextBtn').click();
+  const rank = page.locator('#leaderboardOwnRank');
+  assert.equal(await rank.textContent(), 'DANES · 1. mesto');
+  assert.match(await page.locator('.leaderboard-row.current').textContent(), /RAVI.*TVOJ ČAS/s);
+  if (directory) await page.screenshot({ path: resolve(directory, '07-leaderboard-danes.png'), animations: 'disabled' });
+
+  await page.locator('#leaderboardAllBtn').click();
+  await page.locator('.leaderboard-name').getByText('NEO').waitFor();
+  assert.equal(await rank.textContent(), 'VSI ČASI · Prikazan je boljši čas tega vzdevka.');
+  assert.equal(await page.locator('.leaderboard-row.current').count(), 0);
+  assert.equal(await page.locator('#leaderboardOwnTime').textContent(), '01:12.0');
+  if (directory) await page.screenshot({ path: resolve(directory, '08-leaderboard-vsi-casi.png'), animations: 'disabled' });
+
+  await page.unroute('**/inforavi/api/leaderboard?*');
+  await page.route('**/inforavi/api/leaderboard?*', (route) => {
+    const all = new URL(route.request().url()).searchParams.get('scope') === 'all';
+    return route.fulfill({ json: {
+      date, top: all
+        ? [{ nickname: 'ANA', total_ms: 8000 }, { nickname: 'RAVI', total_ms: 72000 }]
+        : Array.from({ length: 10 }, (_, index) => ({ nickname: `TEKMOVALEC${index}`, total_ms: 50000 + index }))
+    } });
+  });
+  await page.locator('#leaderboardTodayBtn').click();
+  await page.locator('.leaderboard-name').getByText('TEKMOVALEC0').waitFor();
+  assert.equal(await rank.textContent(), 'DANES · Tvoj čas ni med prikazanimi rezultati.');
+  assert.equal(await page.locator('.leaderboard-row.current').count(), 0);
+  await page.locator('#leaderboardAllBtn').click();
+  await page.locator('.leaderboard-name').getByText('ANA').waitFor();
+  assert.equal(await rank.textContent(), 'VSI ČASI · 2. mesto');
+  assert.match(await page.locator('.leaderboard-row.current').textContent(), /RAVI.*TVOJ ČAS/s);
+  await page.locator('#newMissionBtn').click();
+  assert.equal(await rank.textContent(), '');
+  assert.equal(await page.evaluate(() => mission.savedResult), undefined);
+});
+
+test('finishing without sharing takes precedence over an entered nickname', async () => {
+  const writes = [];
+  await page.route('**/inforavi/api/**', (route) => {
+    writes.push(route.request().method());
+    return route.fulfill({ json: {} });
+  });
+  await page.evaluate(() => {
+    roomTiming.elapsed.fill(9000);
+    showScreen('screenResult');
+  });
+  await page.locator('#leaderboardNickname').fill('NEO');
+  await page.locator('#certificateEmail').fill('ravi@example.test');
+  await page.locator('#finishWithoutScoreBtn').press('Enter');
+  assert.equal(await activeScreen(), 'screenIntro');
+  assert.deepEqual(writes, []);
+  assert.equal(await page.locator('#leaderboardNickname').inputValue(), '');
+  assert.equal(await page.locator('#certificateEmail').inputValue(), '');
+  assert.equal(await page.evaluate(() => getTotalElapsedMs()), 0);
+});
+
+for (const [width, height] of [[1199, 650], [1366, 768], [1920, 1080]]) {
+  test(`education and completion fit ${width}×${height}`, { timeout: 60000 }, async () => {
+    await page.setViewportSize({ width, height });
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 5000));
+    const directory = width === 1366 && process.env.RAVI_PHASE34_SCREENSHOTS;
+    if (directory) await mkdir(directory, { recursive: true });
+    async function check(name, selector) {
+      const result = await page.locator(selector).evaluate((element) => {
+        const { top, bottom, left, right } = element.getBoundingClientRect();
+        return element.getClientRects().length > 0 && top >= 0 && left >= 0 &&
+          bottom <= innerHeight && right <= innerWidth &&
+          document.documentElement.scrollHeight <= innerHeight && document.documentElement.scrollWidth <= innerWidth;
+      });
+      assert.ok(result, name);
+      if (directory) await page.screenshot({ path: resolve(directory, `${name}.png`), animations: 'disabled' });
+    }
+
+    await openRoom(2, 'startTask3Game');
+    await page.locator('.html-tag[data-tag="nav"]').click();
+    await page.locator('.zone-nav').click();
+    const code = page.locator('#task3Feedback code');
+    assert.equal(await code.textContent(), '<nav><a href="/">Domov</a></nav>');
+    assert.equal(await code.locator('a').count(), 0);
+    await check('01-web-html', '#task3Feedback code');
+
+    await openRoom(5, 'startTask6Game');
+    for (const index of [0, 2, 4]) {
+      await page.evaluate((index) => {
+        activeSecurityMessages[0] = securityMessages[index];
+        renderSecurityMessage();
+      }, index);
+      await page.locator('#securitySafeBtn').click();
+      assert.match(await page.locator('#securityReason').textContent(), /gesla|ni dokaz varnosti/);
+      await check(`02-security-${index}`, '#securityReason');
+      await page.clock.runFor(2550);
+      await click('resetTask6');
+      await click('startTask6Game');
+    }
+
+    await page.evaluate(() => showStoryRoom(6));
+    assert.match(await page.locator('#screenStory').textContent(), /C#.*trk.*kontrolno točko/s);
+    await check('03-runner-csharp', '#enterStoryRoom');
+
+    await page.evaluate(() => openModule(7));
+    assert.match(await page.locator('#task8StartOverlay').textContent(), /Odstotki so ponazoritev/);
+    await check('04-ai-simulation', '#startTask8Game');
+    await click('startTask8Game');
+    await page.evaluate(() => {
+      updateMLStage(3);
+      setMLPhase('mlFinalPhase');
+      document.getElementById('mlDatasetStatus').textContent = '8 / 8';
+      document.getElementById('mlModelStatus').textContent = 'IMPROVED';
+      document.getElementById('mlAccuracyStatus').textContent = '97 %';
+      runMLFinalRetest();
+    });
+    await page.clock.runFor(1400);
+    assert.match(await page.locator('.ml-final-insight').textContent(), /velike, majhne, svetle in temne/);
+    await check('04-ai-representative-data', '.ml-final-insight');
+
+    await page.evaluate(() => {
+      completed = 8;
+      updateProgress();
+      roomTiming.elapsed.fill(9000);
+      startFinalSequence();
+    });
+    await page.clock.runFor(2700);
+    assert.match(await page.locator('.final-lead').textContent(), /osem laboratorijev.*Srednji šoli Ravne/s);
+    await check('05-mission-complete', '#finalResultsBtn');
+    await click('finalResultsBtn');
+    await check('06-results', '#finishWithoutScoreBtn');
+    assert.equal(await page.locator('#finalNextBtn').isDisabled(), true);
+  });
+}
