@@ -10947,3 +10947,25 @@ body.viewport-unsupported > :is(.app-shell, #finalTransition, #testRoomJump),
   border-color:var(--warning);
   box-shadow:inset 0 0 0 1px var(--warning);
 }
+
+#task3Feedback code {
+  display:block;
+  margin-top:.4em;
+  color:#e4eeff;
+  overflow-wrap:anywhere;
+}
+
+#finishWithoutScoreBtn:disabled {
+  opacity:.45;
+  cursor:not-allowed;
+}
+
+#screenLeaderboard .leaderboard-your-result {
+  max-width:260px;
+}
+
+#leaderboardOwnRank {
+  color:var(--text);
+  font:700 13px/1.35 system-ui,sans-serif;
+  letter-spacing:normal;
+}

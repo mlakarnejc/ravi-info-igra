@@ -85,7 +85,7 @@ const storyRooms = [
   {
     code:'SOBA 07', room:'APP DEVELOPMENT LAB', subject:'Programiranje aplikacij',
     title:'Iz kode nastanejo prave aplikacije.',
-    description:'Programiramo aplikacije v jeziku C# ter spoznavamo objektno usmerjeno programiranje.',
+    description:'V jeziku C# pišemo pravila za aplikacije in igre. Če zaznamo trk z oviro, se igralec vrne na zadnjo kontrolno točko.',
     instructions:[
       '<b>← →</b> premikanje · <b>SPACE</b> skok',
       'Poberi vse <b>3 koščke kode</b>',
@@ -96,7 +96,7 @@ const storyRooms = [
   {
     code:'SOBA 08', room:'AI CORE', subject:'Umetna inteligenca',
     title:'Umetna inteligenca se uči iz podatkov.',
-    description:'Spoznamo, kako se modeli umetne inteligence učijo iz podatkov in kako izboljšujemo njihove rezultate.',
+    description:'Ta laboratorij simulira strojno učenje. Z raznolikimi primeri pokaže, kako lahko izboljšamo razvrščanje. Prikazani odstotki so ponazoritev.',
     instructions:[
       'Povleci primer ali klikni primer in nato njegovo skupino',
       'Opazuj, kako se model iz podatkov <b>uči</b>',
@@ -452,7 +452,7 @@ function resetWholeMission() {
   setLeaderboardScope('today');
   renderLeaderboardRows();
   document.getElementById('leaderboardOwnTime').textContent = '--:--.-';
-  document.getElementById('leaderboardOwnRank').textContent = 'UVRSTITEV: --';
+  document.getElementById('leaderboardOwnRank').textContent = '';
   renderFinalTimingSummary();
   updateFinalNextState();
   if (finalResetTimer) clearTimeout(finalResetTimer);
@@ -529,6 +529,7 @@ function setCertificateStatus(message = '', state = '') {
 
 const finalNextBtn = document.getElementById('finalNextBtn');
 const finalNextHint = document.getElementById('finalNextHint');
+const finishWithoutScoreBtn = document.getElementById('finishWithoutScoreBtn');
 
 function markTestMission() {
   mission.test = true;
@@ -538,6 +539,7 @@ function markTestMission() {
 function updateFinalNextState() {
   if (leaderboardNicknameInput) leaderboardNicknameInput.disabled = mission.test;
   if (certificateEmailInput) certificateEmailInput.disabled = mission.test;
+  finishWithoutScoreBtn.disabled = mission.submitting;
   if (mission.test) {
     if (finalNextBtn) {
       finalNextBtn.textContent = 'PREDOGLED LESTVICE';
@@ -552,13 +554,13 @@ function updateFinalNextState() {
   const ready = nickname.length > 0;
 
   if (finalNextBtn) {
-    finalNextBtn.textContent = 'NA LESTVICO';
+    finalNextBtn.textContent = 'SHRANI REZULTAT';
     finalNextBtn.disabled = !ready || mission.submitted;
   }
   if (finalNextHint) {
     finalNextHint.textContent = ready
-      ? 'Vzdevek je vpisan. Klikni NAPREJ za uvrstitev na lestvico.'
-      : 'Vpiši vzdevek, da svoj rezultat shraniš na lestvico.';
+      ? 'Na lestvici bosta objavljena vzdevek in skupni čas.'
+      : 'Za objavo rezultata vpiši vzdevek.';
   }
 }
 
@@ -615,7 +617,7 @@ function renderLeaderboardRows(entries = [], list = document.getElementById('lea
       <span class="leaderboard-rank">${index + 1}.</span>
       <strong class="leaderboard-name">
         ${escapeLeaderboardText(entry.nickname)}
-        ${entry.is_current ? '<span class="leaderboard-you">TI</span>' : ''}
+        ${entry.is_current ? '<span class="leaderboard-you">TVOJ ČAS</span>' : ''}
       </strong>
       <span class="leaderboard-time">${formatGameTime(entry.total_ms)}</span>
     </div>
@@ -637,16 +639,19 @@ function cancelLeaderboardRequests() {
 function setLeaderboardScope(scope) {
   leaderboardScope = scope === 'all' ? 'all' : 'today';
 
-  document.getElementById('leaderboardTodayBtn')?.classList.toggle('active', leaderboardScope === 'today');
-  document.getElementById('leaderboardAllBtn')?.classList.toggle('active', leaderboardScope === 'all');
+  for (const [id, scope] of [['leaderboardTodayBtn', 'today'], ['leaderboardAllBtn', 'all']]) {
+    const button = document.getElementById(id);
+    button.classList.toggle('active', leaderboardScope === scope);
+    button.setAttribute('aria-pressed', String(leaderboardScope === scope));
+  }
 
   const title = document.getElementById('leaderboardTitle');
   const subtitle = document.getElementById('leaderboardSubtitle');
   if (title) title.textContent = leaderboardScope === 'all' ? 'TOP 10 VSEH ČASOV' : 'TOP 10 DANES';
   if (subtitle) {
     subtitle.textContent = leaderboardScope === 'all'
-      ? 'Najboljši doseženi časi RAVI INFO MISIJE.'
-      : 'Najboljši časi današnje RAVI INFO MISIJE.';
+      ? 'Najboljši čas za vsak vzdevek iz vseh dni.'
+      : 'Najboljši današnji čas za vsak vzdevek.';
   }
 }
 
@@ -656,17 +661,43 @@ async function fetchLeaderboard(scope, signal) {
   return await response.json();
 }
 
+function renderMissionLeaderboard(entries, date) {
+  const saved = mission.test ? null : mission.savedResult;
+  const rank = document.getElementById('leaderboardOwnRank');
+  if (!saved) {
+    renderLeaderboardRows(entries);
+    return;
+  }
+
+  const otherDay = leaderboardScope === 'today' && saved.date && date && date !== saved.date;
+  const index = otherDay ? -1 : entries.findIndex(
+    (entry) => entry.nickname === saved.nickname && entry.total_ms === saved.totalMs
+  );
+  const faster = !otherDay && entries.some(
+    (entry) => entry.nickname === saved.nickname && entry.total_ms < saved.totalMs
+  );
+  const period = leaderboardScope === 'all' ? 'VSI ČASI' : 'DANES';
+  let placement = 'Tvoj čas ni med prikazanimi rezultati.';
+  if (index >= 0) placement = `${index + 1}. mesto`;
+  else if (otherDay) placement = 'Rezultat je bil dosežen drug dan.';
+  else if (faster) placement = 'Prikazan je boljši čas tega vzdevka.';
+
+  rank.textContent = `${period} · ${placement}`;
+  renderLeaderboardRows(entries.map((entry, position) => ({ ...entry, is_current: position === index })));
+}
+
 async function loadLeaderboard(scope = leaderboardScope) {
   setLeaderboardScope(scope);
   const list = document.getElementById('leaderboardList');
   if (list) list.innerHTML = '<div class="leaderboard-empty">NALAGAM LESTVICO ...</div>';
 
+  if (!mission.test) document.getElementById('leaderboardOwnRank').textContent = '';
   leaderboardRead?.abort();
   const controller = new AbortController();
   leaderboardRead = controller;
   try {
     const data = await fetchLeaderboard(leaderboardScope, controller.signal);
-    if (!controller.signal.aborted) renderLeaderboardRows(data.top || []);
+    if (!controller.signal.aborted) renderMissionLeaderboard(data.top || [], data.date);
   } catch (error) {
     if (!controller.signal.aborted && list) {
       list.innerHTML = `<div class="leaderboard-empty">${escapeLeaderboardText(error?.message || 'Napaka pri nalaganju lestvice.')}</div>`;
@@ -733,13 +764,14 @@ async function submitLeaderboardResult() {
   submittingMission.submissionId ??= Array.from(crypto.getRandomValues(new Uint8Array(32)),
     (byte) => byte.toString(16).padStart(2, '0')).join('');
   submittingMission.submitting = true;
+  finishWithoutScoreBtn.disabled = true;
   const isCurrent = () => !controller.signal.aborted && mission === submittingMission && !submittingMission.test;
 
   if (finalNextBtn) {
     finalNextBtn.disabled = true;
     finalNextBtn.textContent = 'SHRANJUJEM ...';
   }
-  if (finalNextHint) finalNextHint.textContent = 'Rezultat se zapisuje v skupno lestvico.';
+  if (finalNextHint) finalNextHint.textContent = 'Shranjujem rezultat na lestvico.';
 
   try {
     const response = await fetch('/inforavi/api/leaderboard', {
@@ -797,15 +829,17 @@ async function submitLeaderboardResult() {
     } else if (emailState.reason === 'invalid') {
       setCertificateStatus('DIPLOMA NI POSLANA • E-POŠTA NI VELJAVNA', 'warning');
     } else {
-      setCertificateStatus('DIPLOMA NI POSLANA • E-POŠTA NI VPISANA', 'muted');
+      setCertificateStatus('DIPLOME NISI ZAHTEVAL', 'muted');
     }
 
     document.getElementById('leaderboardOwnTime').textContent = formatGameTime(payload.total_ms);
-    document.getElementById('leaderboardOwnRank').textContent =
-      data.rank ? `UVRSTITEV: ${data.rank}. MESTO` : 'UVRSTITEV: IZVEN TOP 10';
-
+    submittingMission.savedResult = {
+      nickname: payload.nickname.toUpperCase(),
+      totalMs: payload.total_ms,
+      date: data.date
+    };
     setLeaderboardScope('today');
-    renderLeaderboardRows(data.top || []);
+    renderMissionLeaderboard(data.top || [], data.date);
     submittingMission.submitting = false;
     leaderboardWrite = null;
     updateFinalNextState();
@@ -823,7 +857,10 @@ async function submitLeaderboardResult() {
     if (leaderboardWrite === controller) {
       submittingMission.submitting = false;
       leaderboardWrite = null;
-      if (isCurrent() && finalNextBtn) finalNextBtn.textContent = 'NA LESTVICO';
+      if (isCurrent()) {
+        finishWithoutScoreBtn.disabled = false;
+        if (finalNextBtn) finalNextBtn.textContent = 'SHRANI REZULTAT';
+      }
     }
   }
 }
@@ -832,10 +869,13 @@ document.getElementById('finalResultsBtn')?.addEventListener('click', () => {
   renderFinalTimingSummary();
   showScreen('screenResult');
   updateFinalNextState();
-  scheduleGameplayWork(() => document.getElementById('leaderboardNickname')?.focus(), 80);
+  document.getElementById('missionResultTitle').focus({ preventScroll: true });
 });
 
 finalNextBtn?.addEventListener('click', submitLeaderboardResult);
+finishWithoutScoreBtn.addEventListener('click', () => {
+  if (!mission.submitting) resetWholeMission();
+});
 
 document.getElementById('newMissionBtn')?.addEventListener('click', resetWholeMission);
 
@@ -1963,6 +2003,15 @@ function resetTask3() {
 
 
 
+const htmlRepairExamples = {
+  h1: '<h1>Živjo, jaz sem RAVI!</h1>',
+  img: '<img src="assets/ravi/ravi-9.webp" alt="Robot RAVI">',
+  p: '<p>Raziskuj z RAVI-jem.</p>',
+  button: '<button>Spoznaj program</button>',
+  nav: '<nav><a href="/">Domov</a></nav>',
+  footer: '<footer>Srednja šola Ravne</footer>'
+};
+
 let htmlDraggedTag = null;
 let htmlSelectedTag = null;
 let htmlFixedCount = 0;
@@ -2059,7 +2108,9 @@ function tryHtmlRepair(tag, zone) {
     htmlDraggedTag = null;
 
     document.getElementById('htmlRepairCount').textContent = `${htmlFixedCount} / ${htmlTargetCount}`;
-    feedback3.textContent = `Pravilno: <${tag}>. Del strani je popravljen.`;
+    const example = document.createElement('code');
+    example.textContent = htmlRepairExamples[tag];
+    feedback3.replaceChildren('Popravljeno! Brskalnik iz takšne kode HTML prikaže ta del strani.', example);
     feedback3.className = 'feedback success';
     ravi3.textContent = '»Moja spletna stran je razpadla. Sestavi jo nazaj iz pravih HTML elementov.«';
 
@@ -2674,7 +2725,7 @@ const securityMessages = [
     body: 'Zaznali smo novo prijavo v vaš račun. Če ste bili to vi, ni potrebno storiti ničesar.',
     extra: 'facebook.com/security',
     safe: true,
-    reason: 'Pošiljatelj in povezava uporabljata facebook.com. Sporočilo ne zahteva gesla.'
+    reason: 'Obvestilo ne zahteva gesla ali nujnega odziva. Prijavo preveri v aplikaciji.'
   },
   {
     sender: 'Šolski administrator <admin@srednja-sola-ravne.support>',
@@ -2690,7 +2741,7 @@ const securityMessages = [
     body: 'Prosimo, da izposojeno knjigo vrnete do petka. Če ste jo že vrnili, sporočilo prezrite.',
     extra: 'Brez povezav in brez zahtev po osebnih podatkih.',
     safe: true,
-    reason: 'Naslov se konča na srednjasolaravne.si, opomnik ne zahteva podatkov.'
+    reason: 'Pričakovan opomnik brez povezav in zahtev po podatkih. Sam naslov pošiljatelja ni dokaz varnosti.'
   },
   {
     sender: 'NAGRADA <winner@free-gift-now.biz>',
@@ -2706,7 +2757,7 @@ const securityMessages = [
     body: 'Geslo za vaš račun je bilo spremenjeno. Če ste to storili vi, lahko sporočilo prezrete.',
     extra: 'accounts.google.com',
     safe: true,
-    reason: 'Naslov uporablja accounts.google.com, obvestilo ne zahteva gesla.'
+    reason: 'Obvestilo ne zahteva gesla. Če spremembe ne prepoznaš, preveri račun neposredno.'
   },
   {
     sender: 'Microsoft <security@mikrosoft.com>',
@@ -3273,7 +3324,7 @@ function finishRunnerGame() {
   const feedback7 = document.getElementById('task7Feedback');
   feedback7.textContent = 'NALOGA KONČANA ✓ Zbral si vso kodo in odklenil terminal.';
   feedback7.className = 'feedback success';
-  document.getElementById('raviTask7Text').textContent = '»To je že prava aplikacija: gibanje, dogodki, ovire in cilj.«';
+  document.getElementById('raviTask7Text').textContent = '»V C# lahko zapišeš enako pravilo: če zaznam trk, se vrnem na kontrolno točko.«';
   document.getElementById('hubMessage').textContent = 'Programiranje aplikacij je aktivno. Zadnji modul – Umetna inteligenca – je odklenjen.';
 
   completeTaskFlow(6, 'task7Feedback', 'NALOGA KONČANA ✓ Zbral si vso kodo in odklenil terminal.', 1800);
@@ -3597,7 +3648,7 @@ function chooseMLPackage(packageId) {
   document.querySelector('.ml-data-package[data-package="a"]')?.classList.add('selected');
 
   feedback.className = 'ml-package-feedback correct';
-  feedback.innerHTML = '<strong>DOBRA IZBIRA ✓</strong><span>Raznoliki primeri mačk in psov pomagajo modelu ločiti pomembne značilnosti in zmanjšajo možnost, da bi sklepal samo po barvi ali velikosti.</span>';
+  feedback.innerHTML = '<strong>DOBRA IZBIRA ✓</strong><span>Primeri mačk in psov različnih barv in velikosti pomagajo modelu prepoznati značilnosti, ki ločijo skupini.</span>';
   setRaviMessage('raviTask8Text', '»Zmotil sem se. Moji učni podatki očitno niso bili dovolj raznoliki.«', 'success');
 
   continueWrap?.classList.remove('hidden');
@@ -3857,6 +3908,7 @@ function handleGlobalPrimaryEnter(event) {
      target.isContentEditable);
 
   if (editable) return;
+  if (['screenResult', 'screenLeaderboard'].includes(activeScreen.id) && target?.closest?.('button')) return;
 
   const primaryButtons = [...activeScreen.querySelectorAll('.primary-btn')]
     .filter((button) =>

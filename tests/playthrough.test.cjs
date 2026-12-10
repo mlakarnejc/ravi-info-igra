@@ -10,7 +10,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 const { test } = require('node:test');
 const { chromium } = require('playwright');
 
-test('complete eight-room mission, score, PDF email and clean second mission', { timeout: 120000 }, async (t) => {
+async function playMission(t, submitScore) {
   const temp = await mkdtemp(join(tmpdir(), 'ravi-playthrough-'));
   t.after(() => rm(temp, { recursive: true, force: true }));
   const probe = createServer().listen(0, '127.0.0.1');
@@ -180,27 +180,39 @@ test('complete eight-room mission, score, PDF email and clean second mission', {
   assert.ok(rooms.every((value) => value !== '00:00.0'));
   assert.equal(await page.evaluate(() => mission.test), false);
   const total = await page.locator('#finalTotalTime').textContent();
-  await page.locator('#leaderboardNickname').fill('PLAYTHROUGH');
-  await page.locator('#certificateEmail').fill('player@example.test');
-  const scoreRequest = page.waitForRequest((request) => request.method() === 'POST' && request.url().endsWith('/leaderboard'));
-  const certificate = page.waitForResponse((response) => response.url().endsWith('/certificate'));
-  await click('finalNextBtn');
-  const score = (await scoreRequest).postDataJSON();
-  assert.equal(score.total_ms, score.room_times_ms.reduce((a, b) => a + b, 0));
-  const tenths = Math.floor(score.total_ms / 100);
-  const minutes = String(Math.floor(tenths / 600)).padStart(2, '0');
-  const seconds = String(Math.floor(tenths / 10) % 60).padStart(2, '0');
-  assert.equal(total, `${minutes}:${seconds}.${tenths % 10}`);
-  assert.equal((await certificate).status(), 200);
-  await page.locator('#screenLeaderboard.active').waitFor();
-  assert.equal(await page.locator('#leaderboardOwnTime').textContent(), total);
-  assert.match(await page.locator('#leaderboardList').textContent(), /PLAYTHROUGH/);
-  const mail = JSON.parse(await readFile(capture, 'utf8'));
-  assert.deepEqual(mail.recipients, ['player@example.test']);
-  assert.ok(mail.pdf);
-  assert.ok(mail.body.includes(total));
+  if (submitScore) {
+    await page.locator('#leaderboardNickname').fill('PLAYTHROUGH');
+    await page.locator('#certificateEmail').fill('player@example.test');
+    const scoreRequest = page.waitForRequest((request) => request.method() === 'POST' && request.url().endsWith('/leaderboard'));
+    const certificate = page.waitForResponse((response) => response.url().endsWith('/certificate'));
+    await click('finalNextBtn');
+    const score = (await scoreRequest).postDataJSON();
+    assert.equal(score.total_ms, score.room_times_ms.reduce((a, b) => a + b, 0));
+    const tenths = Math.floor(score.total_ms / 100);
+    const minutes = String(Math.floor(tenths / 600)).padStart(2, '0');
+    const seconds = String(Math.floor(tenths / 10) % 60).padStart(2, '0');
+    assert.equal(total, `${minutes}:${seconds}.${tenths % 10}`);
+    assert.equal((await certificate).status(), 200);
+    await page.locator('#screenLeaderboard.active').waitFor();
+    assert.equal(await page.locator('#leaderboardOwnTime').textContent(), total);
+    assert.match(await page.locator('#leaderboardList').textContent(), /PLAYTHROUGH/);
+    const mail = JSON.parse(await readFile(capture, 'utf8'));
+    assert.deepEqual(mail.recipients, ['player@example.test']);
+    assert.ok(mail.pdf);
+    assert.ok(mail.body.includes(total));
 
-  await click('newMissionBtn');
+    await click('newMissionBtn');
+  } else {
+    const writes = [];
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && request.url().includes('/inforavi/api/leaderboard')) writes.push(request.url());
+    });
+    await click('finishWithoutScoreBtn');
+    await advance(250);
+    assert.deepEqual(writes, []);
+    assert.deepEqual((await fetch(origin + '/inforavi/api/leaderboard').then((response) => response.json())).top, []);
+    await assert.rejects(readFile(capture, 'utf8'), { code: 'ENOENT' });
+  }
   assert.equal(await active(), 'screenIntro');
   assert.equal(await page.evaluate(() => getTotalElapsedMs()), 0);
   assert.deepEqual(await page.evaluate(() => modules.map(({ status }) => status)), [
@@ -218,4 +230,8 @@ test('complete eight-room mission, score, PDF email and clean second mission', {
   await click('startBtn');
   await enter(1);
   assert.deepEqual(errors, []);
-});
+}
+test('complete eight-room mission, score, PDF email and clean second mission', { timeout: 120000 },
+  (t) => playMission(t, true));
+test('complete eight-room mission without sharing a score or email', { timeout: 120000 },
+  (t) => playMission(t, false));
