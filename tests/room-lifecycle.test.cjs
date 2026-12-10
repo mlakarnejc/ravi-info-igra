@@ -121,6 +121,7 @@ test('room 6 Back cancels the old card advance after re-entry', async () => {
 });
 
 test('room 6 restart prevents the previous response from unlocking a new one', async () => {
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 5000));
   await openRoom(5, 'startTask6Game');
   await page.evaluate(() => classifySecurityMessage(activeSecurityMessages[0].safe ? 'danger' : 'safe'));
   await page.clock.runFor(500);
